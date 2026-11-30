@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import ru.moneyapp.domain.model.CumulativeSavingsPoint
@@ -124,6 +125,7 @@ fun MonthlyBarChart(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
                         .weight(1f),
+                    textAlign = TextAlign.Center,
                     maxLines = 1
                 )
             }
@@ -263,6 +265,7 @@ fun CumulativeSavingsChart(
                     color = if (selected == i) lineColor else MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = if (selected == i) FontWeight.Bold else FontWeight.Normal,
                     modifier = Modifier.weight(1f),
+                    textAlign = TextAlign.Center,
                     maxLines = 1
                 )
             }
