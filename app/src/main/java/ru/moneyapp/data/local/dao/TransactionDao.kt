@@ -64,10 +64,13 @@ interface TransactionDao {
     """)
     suspend fun getYearlyTotals(year: Int): MonthlyTotals
 
+    // v1.12.2: wallet EXPENSE only — piggy withdrawals (SAVINGS_SPEND) are a
+    // transfer, not a spending category. They stay visible via the piggy/savings
+    // KPIs, the cumulative curve and the budget cap logic (v1.11.6).
     @Query("""
         SELECT category, SUM(amountKopecks) as total
         FROM transactions
-        WHERE type IN ('EXPENSE','SAVINGS_SPEND')
+        WHERE type = 'EXPENSE'
           AND date >= :startDate AND date < :endDate
         GROUP BY category
         ORDER BY total DESC
@@ -186,29 +189,32 @@ interface TransactionDao {
 
     // ---- v1.11.0: extended analytics (mirror of the mini-app /api/analytics) ----
 
+    // v1.12.2: wallet EXPENSE only (see getExpensesByCategory).
     @Query("""
         SELECT category, COUNT(*) as cnt, SUM(amountKopecks) as total
         FROM transactions
-        WHERE type IN ('EXPENSE','SAVINGS_SPEND') AND date >= :startDate AND date < :endDate
+        WHERE type = 'EXPENSE' AND date >= :startDate AND date < :endDate
         GROUP BY category
         ORDER BY cnt DESC, total DESC
         LIMIT 6
     """)
     suspend fun getAvgCheckByCategory(startDate: Long, endDate: Long): List<AvgCheckDaoRow>
 
+    // v1.12.2: wallet EXPENSE only (see getExpensesByCategory).
     @Query("""
         SELECT date, category, description, amountKopecks
         FROM transactions
-        WHERE type IN ('EXPENSE','SAVINGS_SPEND') AND date >= :startDate AND date < :endDate
+        WHERE type = 'EXPENSE' AND date >= :startDate AND date < :endDate
         ORDER BY amountKopecks DESC
         LIMIT 10
     """)
     suspend fun getTopExpenses(startDate: Long, endDate: Long): List<TopExpenseDaoRow>
 
+    // v1.12.2: wallet EXPENSE only (see getExpensesByCategory).
     @Query("""
         SELECT date, SUM(amountKopecks) as total
         FROM transactions
-        WHERE type IN ('EXPENSE','SAVINGS_SPEND') AND date >= :startDate AND date < :endDate
+        WHERE type = 'EXPENSE' AND date >= :startDate AND date < :endDate
         GROUP BY date
     """)
     suspend fun getDailyExpenses(startDate: Long, endDate: Long): List<DailyExpenseDaoRow>

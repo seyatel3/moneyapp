@@ -82,9 +82,6 @@ fun AnalyticsScreen(
 ) {
     val monthlyData by viewModel.monthlyComparison.collectAsStateWithLifecycle(emptyList())
     val topCategories by viewModel.topExpenseCategories.collectAsStateWithLifecycle(emptyList())
-    // v1.12.1: donut center total — EXPENSE + SAVINGS_SPEND, the same source
-    // as the slices (parity with the mini-app's expensesTotalKopecks)
-    val expensesTotal by viewModel.expensesTotalKopecks.collectAsStateWithLifecycle(0L)
     val savingsTrend by viewModel.savingsRateTrend.collectAsStateWithLifecycle(emptyList())
     // v1.11.0: the 10 extended analytics cards (mirror of the mini-app)
     val extended by viewModel.extendedAnalytics.collectAsStateWithLifecycle(null)
@@ -172,11 +169,12 @@ fun AnalyticsScreen(
         // Donut by category
         item {
             AnalyticsCard(title = L10n.s.dashExpensesByCategory, icon = Icons.Rounded.PieChart, explanation = L10n.s.anaExDonut) {
-                // v1.12.1: same source as the slices (EXPENSE + SAVINGS_SPEND),
-                // so the slices always sum to the center «Итого». The monthly
-                // breakdown total (EXPENSE-only) under-counted whenever the
-                // piggy bank was used and distorted the rest sector.
-                val totalExpenses = expensesTotal
+                // v1.12.2: wallet EXPENSE only — same source as the slices
+                // (getExpensesByCategory since v1.12.2 excludes piggy
+                // withdrawals), so the slices always sum to the center
+                // «Итого» and to the bar chart. Piggy spending is reported
+                // separately (savings KPIs, cumulative curve, budget cap).
+                val totalExpenses = monthlyData.sumOf { it.expensesKopecks }
                 val donutSegments = buildList {
                     topCategories.forEach { add(Pair(it.category, it.amountKopecks)) }
                     val rest = totalExpenses - topCategories.sumOf { it.amountKopecks }
