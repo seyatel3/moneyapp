@@ -94,6 +94,14 @@ fun AnalyticsScreen(
     // v1.12.0: read once in composable scope — the heatmap's semantics
     // lambda is not composable, so withCurrency() can't be called inside it
     val currency = LocalCurrency.current
+    // v1.12.2: wallet EXPENSE only — the same source the category rows are
+    // built from (getExpensesByCategory), so the slices always sum to the
+    // donut center «Итого».
+    val totalExpenses = monthlyData.sumOf { it.expensesKopecks }
+    // v1.12.3: everything outside the top-5 is folded into «Прочее» (user
+    // decision 2026-12-01) — the donut and the Топ-5 card below must show
+    // the same number under one name.
+    val restKopecks = (totalExpenses - topCategories.sumOf { it.amountKopecks }).coerceAtLeast(0L)
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -169,26 +177,19 @@ fun AnalyticsScreen(
         // Donut by category
         item {
             AnalyticsCard(title = L10n.s.dashExpensesByCategory, icon = Icons.Rounded.PieChart, explanation = L10n.s.anaExDonut) {
-                // v1.12.2: wallet EXPENSE only — same source as the slices
-                // (getExpensesByCategory since v1.12.2 excludes piggy
-                // withdrawals), so the slices always sum to the center
-                // «Итого» and to the bar chart. Piggy spending is reported
-                // separately (savings KPIs, cumulative curve, budget cap).
-                val totalExpenses = monthlyData.sumOf { it.expensesKopecks }
                 val donutSegments = buildList {
-                    topCategories.forEach { add(Pair(it.category, it.amountKopecks)) }
-                    val rest = totalExpenses - topCategories.sumOf { it.amountKopecks }
-                    if (rest > 0) {
-                        // v1.12.1: the rest sector is «Остальное», not «Прочее» —
-                        // a real «Прочее» category keeps its true value, equal
-                        // to the Топ-5 card's. Fold only if the user literally
-                        // named a top-5 category after the rest's label.
-                        val idx = indexOfFirst { it.first == L10n.s.anaOther }
-                        if (idx >= 0) {
-                            this[idx] = Pair(L10n.s.anaOther, this[idx].second + rest)
-                        } else {
-                            add(Pair(L10n.s.anaOther, rest))
-                        }
+                    topCategories.forEach {
+                        add(
+                            Pair(
+                                it.category,
+                                // v1.12.3: fold the rest into «Прочее» (user decision)
+                                if (it.category == L10n.s.anaOther && restKopecks > 0) it.amountKopecks + restKopecks
+                                else it.amountKopecks
+                            )
+                        )
+                    }
+                    if (restKopecks > 0 && topCategories.none { it.category == L10n.s.anaOther }) {
+                        add(Pair(L10n.s.anaOther, restKopecks))
                     }
                 }.sortedByDescending { it.second }
                 if (donutSegments.isEmpty()) {
@@ -246,8 +247,15 @@ fun AnalyticsScreen(
                 if (topCategories.isEmpty()) {
                     EmptyHint(L10n.s.noData)
                 } else {
-                    val maxAmount = topCategories.maxOf { it.amountKopecks }
-                    topCategories.forEachIndexed { index, cat ->
+                    // v1.12.3: the same folded «Прочее» as the donut above,
+                    // so both views show one and the same catch-all number.
+                    val top5Display = topCategories.map { c ->
+                        if (c.category == L10n.s.anaOther && restKopecks > 0) {
+                            c.copy(amountKopecks = c.amountKopecks + restKopecks)
+                        } else c
+                    }
+                    val maxAmount = top5Display.maxOf { it.amountKopecks }
+                    top5Display.forEachIndexed { index, cat ->
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),

@@ -284,10 +284,10 @@ class Strings {
     var anaIncomeExpenses: String = "Доходы / Расходы"
     var anaNoDataYear: String = "Нет данных за этот год"
     var anaCumulative: String = "Накопления (нарастающий итог)"
-    // v1.12.1: «Остальное», not «Прочее» — the rest sector must not carry the
-    // same label as a real category, or the donut and the Топ-5 card show two
-    // different numbers under one name.
-    var anaOther: String = "Остальное"
+    // v1.12.3: «Прочее» (user decision 2026-12-01) — everything outside the
+    // top-5 is folded into the real «Прочее» category, and the Топ-5 card
+    // shows the same folded number, so donut and card always agree.
+    var anaOther: String = "Прочее"
     var anaTotal: String = "Итого"
     var anaTop5: String = "Топ-5 расходов"
     var anaMonthly: String = "Помесячная аналитика"
@@ -346,8 +346,8 @@ class Strings {
     // v1.11.2: card explanations (what it shows + how it is calculated)
     var anaExBars: String = "Столбцы — доход и расход по каждому месяцу выбранного года. Зелёный — поступления, красный — траты. Копилка (сбережения) в доход не входит, это отдельный тип операции."
     var anaExCum: String = "Накопительный итог: сколько сейчас в копилке с начала года. Линия растёт на сумму вложений в каждый месяц и падает на траты из накоплений (снятия)."
-    var anaExDonut: String = "Распределение расходов по категориям за текущий год. Размер сектора пропорционален сумме трат в категории. Показаны 5 крупнейших, остальное — сектор «Остальное»."
-    var anaExTop5: String = "5 категорий с самыми большими тратами за текущий год. Сумма — все расходы этой категории с января по декабрь, отсортировано по убыванию."
+    var anaExDonut: String = "Распределение расходов по категориям за текущий год. Размер сектора пропорционален сумме трат в категории. Показаны 5 крупнейших, остальное — сектор «Прочее»."
+    var anaExTop5: String = "5 категорий с самыми большими тратами за текущий год. Сумма — все расходы этой категории с января по декабрь, отсортировано по убыванию. «Прочее» включает и все категории вне топ-5 — та же сумма, что и сектор «Прочее» в бублике."
     var anaExMTable: String = "Помесячные итоги: доход, расход и сбережения за каждый месяц года. Показаны только месяцы, где была хотя бы одна операция."
     var anaExRates: String = "Норма сбережений помесячно: сколько процентов дохода ушло в копилку. Формула: сбережения месяца ÷ доход месяца × 100. Месяцы без дохода не учитываются."
     var anaExAverages: String = "Средние месячные суммы за 12 месяцев года: (сумма доходов ÷ 12), (сумма расходов ÷ 12), (сумма сбережений ÷ 12). Сбережения — за вычетом трат из накоплений."
@@ -697,7 +697,7 @@ val EnStrings: Strings = Strings().apply {
     anaExBars = "Bars are income and expenses for each month of the selected year. Green — money in, red — spending. The piggy bank (savings) is not part of income — it is a separate transaction type."
     anaExCum = "Cumulative total: how much is in the piggy bank since the start of the year. The line grows by each month's contribution and drops by spending from savings (withdrawals)."
     anaExDonut = "Expense distribution by category for the current year. Sector size is proportional to the amount spent in the category. The 5 largest are shown, the rest is the \"Other\" sector."
-    anaExTop5 = "The 5 categories with the largest spending for the current year. The amount is all spending in that category from January to December, sorted descending."
+    anaExTop5 = "The 5 categories with the largest spending for the current year. The amount is all spending in that category from January to December, sorted descending. \"Other\" also includes every category outside the top-5 — the same number as the donut's \"Other\" sector."
     anaExMTable = "Monthly totals: income, expenses and savings for each month of the year. Only months with at least one operation are shown."
     anaExRates = "Monthly savings rate: the percentage of income that went into the piggy bank. Formula: month's savings ÷ month's income × 100. Months without income are not counted."
     anaExAverages = "Average monthly amounts over the 12 months of the year: (total income ÷ 12), (total expenses ÷ 12), (total savings ÷ 12). Savings are net of spending from savings."
