@@ -40,60 +40,79 @@ class AnalyticsViewModel @Inject constructor(
 
     private val currentYear = LocalDate.now().year
 
-    // Monthly comparison data
-    val monthlyComparison: Flow<List<MonthlyComparisonData>> = flow {
-            val breakdown = transactionRepository.getMonthlyBreakdown(currentYear)
-            val months = (1..12).map { m ->
-                val row = breakdown.find { it.month == String.format("%02d", m) }
-                MonthlyComparisonData(
-                    month = m,
-                    year = currentYear,
-                    incomeKopecks = row?.income ?: 0L,
-                    expensesKopecks = row?.expenses ?: 0L,
-                    savingsKopecks = row?.savings ?: 0L,
-                    savingsSpendKopecks = row?.savingsSpend ?: 0L
-                )
-            }
-            emit(months)
+    // v1.12.0: year switcher — the three annual charts (bars, donut/top-5,
+    // savings rate, monthly table) are locked to the current year otherwise
+    private val _selectedYear = MutableStateFlow(currentYear)
+    val selectedYear: StateFlow<Int> = _selectedYear.asStateFlow()
+    fun previousYear() { _selectedYear.value -= 1 }
+    // v1.12.0: no future years — there is no data beyond the current one
+    fun nextYear() {
+        if (_selectedYear.value < currentYear) _selectedYear.value += 1
     }
+
+    // Monthly comparison data
+    val monthlyComparison: Flow<List<MonthlyComparisonData>> =
+        _selectedYear.flatMapLatest { year ->
+            flow {
+                val breakdown = transactionRepository.getMonthlyBreakdown(year)
+                val months = (1..12).map { m ->
+                    val row = breakdown.find { it.month == String.format("%02d", m) }
+                    MonthlyComparisonData(
+                        month = m,
+                        year = year,
+                        incomeKopecks = row?.income ?: 0L,
+                        expensesKopecks = row?.expenses ?: 0L,
+                        savingsKopecks = row?.savings ?: 0L,
+                        savingsSpendKopecks = row?.savingsSpend ?: 0L
+                    )
+                }
+                emit(months)
+            }
+        }
 
     // Top 5 expense categories for the year
-    val topExpenseCategories: Flow<List<CategoryExpenseBreakdown>> = flow {
-            val start = LocalDate.of(currentYear, 1, 1).toEpochDay()
-            val end = LocalDate.of(currentYear, 12, 31).toEpochDay() + 1
+    val topExpenseCategories: Flow<List<CategoryExpenseBreakdown>> =
+        _selectedYear.flatMapLatest { year ->
+            flow {
+                val start = LocalDate.of(year, 1, 1).toEpochDay()
+                val end = LocalDate.of(year, 12, 31).toEpochDay() + 1
 
-            val categories = transactionRepository.getExpensesByCategory(start, end)
-            val top5 = categories.take(5)
+                val categories = transactionRepository.getExpensesByCategory(start, end)
+                val top5 = categories.take(5)
 
-            val breakdown = top5.map { catAmount ->
-                // v1.9.0: the DB is the source of truth for icons.
-                // v1.10.0: expense breakdown → look up under EXPENSE.
-                val category = categoryRepository.getByTypeAndName(TransactionType.EXPENSE, catAmount.category)
-                    ?: DefaultCategories.findByTypeAndName(TransactionType.EXPENSE, catAmount.category)
-                CategoryExpenseBreakdown(
-                    category = catAmount.category,
-                    categoryEmoji = category?.emoji ?: "📦",
-                    iconKey = category?.icon,
-                    amountKopecks = catAmount.total,
-                    percentageOfExpenses = 0.0,
-                    percentageOfIncome = 0.0
-                )
+                val breakdown = top5.map { catAmount ->
+                    // v1.9.0: the DB is the source of truth for icons.
+                    // v1.10.0: expense breakdown → look up under EXPENSE.
+                    val category = categoryRepository.getByTypeAndName(TransactionType.EXPENSE, catAmount.category)
+                        ?: DefaultCategories.findByTypeAndName(TransactionType.EXPENSE, catAmount.category)
+                    CategoryExpenseBreakdown(
+                        category = catAmount.category,
+                        categoryEmoji = category?.emoji ?: "📦",
+                        iconKey = category?.icon,
+                        amountKopecks = catAmount.total,
+                        percentageOfExpenses = 0.0,
+                        percentageOfIncome = 0.0
+                    )
+                }
+                emit(breakdown)
             }
-            emit(breakdown)
-    }
+        }
 
     // Savings rate trend (12 months)
-    val savingsRateTrend: Flow<List<SavingsRateTrend>> = flow {
-            val breakdown = transactionRepository.getMonthlyBreakdown(currentYear)
-            val trend = (1..12).map { m ->
-                val row = breakdown.find { it.month == String.format("%02d", m) }
-                val rate = if (row?.income ?: 0L > 0)
-                    (row?.savings ?: 0L).toDouble() / (row?.income ?: 1L)
-                else 0.0
-                SavingsRateTrend(month = m, savingsRate = rate)
+    val savingsRateTrend: Flow<List<SavingsRateTrend>> =
+        _selectedYear.flatMapLatest { year ->
+            flow {
+                val breakdown = transactionRepository.getMonthlyBreakdown(year)
+                val trend = (1..12).map { m ->
+                    val row = breakdown.find { it.month == String.format("%02d", m) }
+                    val rate = if (row?.income ?: 0L > 0)
+                        (row?.savings ?: 0L).toDouble() / (row?.income ?: 1L)
+                    else 0.0
+                    SavingsRateTrend(month = m, savingsRate = rate)
+                }
+                emit(trend)
             }
-            emit(trend)
-    }
+        }
 
     // ========================================================================
     // v1.11.0: extended analytics — 10 new cards, mirrored 1:1 in the

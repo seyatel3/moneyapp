@@ -1,12 +1,18 @@
 package ru.moneyapp.ui
 
+import android.app.Activity
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Insights
@@ -20,21 +26,29 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
+import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
+import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -91,6 +105,8 @@ class MainActivity : ComponentActivity() {
 private fun AppThemeRoot() {
     val settingsViewModel: SettingsViewModel = hiltViewModel()
     val themeMode by settingsViewModel.themeMode.collectAsStateWithLifecycle("system")
+    // v1.12.0: currency symbol for all screens (Settings > symbol field).
+    val currency by settingsViewModel.currencySymbol.collectAsStateWithLifecycle("₽")
     val systemDark = isSystemInDarkTheme()
     val darkTheme = when (themeMode) {
         "dark" -> true
@@ -98,16 +114,36 @@ private fun AppThemeRoot() {
         else -> systemDark
     }
     MoneyAppTheme(darkTheme = darkTheme) {
-        MoneyAppScaffold()
+        CompositionLocalProvider(
+            ru.moneyapp.ui.theme.LocalCurrency provides currency
+        ) {
+            MoneyAppScaffold()
+        }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3WindowSizeClassApi::class)
 @Composable
 fun MoneyAppScaffold() {
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
+
+    // v1.12.0: tablet/landscape — NavigationRail replaces the bottom bar.
+    // The composition root's context is the (single) app Activity.
+    val windowSizeClass = calculateWindowSizeClass(LocalContext.current as Activity)
+    val isWide = windowSizeClass.widthSizeClass != WindowWidthSizeClass.Compact
+
+    // v1.12.0: one navigation handler for both the bar and the rail
+    val onNavItemClick: (BottomNavItem) -> Unit = { item ->
+        navController.navigate(item.screen.route) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
 
     // v1.10.0: labels come from the in-app L10n bundle (not Android resources),
     // so they follow the language switch without an activity recreation.
@@ -119,12 +155,26 @@ fun MoneyAppScaffold() {
         BottomNavItem(Screen.Analytics, L10n.s.navAnalytics, bottomNavIcon(Screen.Analytics)),
     )
 
-    // Check if current route should show bottom nav
-    val showBottomNav = currentRoute !in listOf(Screen.Settings.route, Screen.Categories.route)
+    // Check if current route shows the tab navigation (bar or rail)
+    val showTabNav = currentRoute !in listOf(Screen.Settings.route, Screen.Categories.route)
 
     Scaffold(
         topBar = {
             TopAppBar(
+                // v1.12.0: Settings/Categories are pushed routes — give them
+                // a way back
+                navigationIcon = {
+                    if (currentRoute == Screen.Settings.route ||
+                        currentRoute == Screen.Categories.route
+                    ) {
+                        IconButton(onClick = { navController.popBackStack() }) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = L10n.s.back
+                            )
+                        }
+                    }
+                },
                 title = {
                     // substringBefore('?') — routes with optional args carry
                     // placeholders in destination.route
@@ -164,7 +214,7 @@ fun MoneyAppScaffold() {
             )
         },
         bottomBar = {
-            if (showBottomNav) {
+            if (showTabNav && !isWide) {
                 NavigationBar {
                     bottomNavItems.forEach { item ->
                         // Routes with optional arguments carry placeholders in destination.route
@@ -184,15 +234,7 @@ val isSelected = currentRoute?.substringBefore('?') == item.screen.route
                                 )
                             },
                             selected = isSelected,
-                            onClick = {
-                                navController.navigate(item.screen.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            }
+                            onClick = { onNavItemClick(item) }
                         )
                     }
                 }
@@ -200,14 +242,44 @@ val isSelected = currentRoute?.substringBefore('?') == item.screen.route
         }
     ) { innerPadding ->
         Row(
-            modifier = Modifier.padding(innerPadding)
+            modifier = Modifier
+                .padding(innerPadding)
+                .fillMaxSize()
         ) {
-            MoneyAppNavGraph(
-                navController = navController,
-                onNavigateToSettings = {
-                    navController.navigate(Screen.Settings.route)
+            // v1.12.0: NavigationRail replaces the bottom bar on wide screens
+            if (showTabNav && isWide) {
+                NavigationRail {
+                    bottomNavItems.forEach { item ->
+                        NavigationRailItem(
+                            icon = { Icon(item.icon, contentDescription = null) },
+                            label = { Text(item.label, maxLines = 1) },
+                            selected = currentRoute?.substringBefore('?') == item.screen.route,
+                            onClick = { onNavItemClick(item) }
+                        )
+                    }
                 }
-            )
+            }
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                // v1.12.0: cap the content width on wide screens so lists and
+                // cards don't stretch edge-to-edge on tablets
+                Box(
+                    modifier = if (isWide) {
+                        Modifier.widthIn(max = 720.dp).fillMaxHeight()
+                    } else {
+                        Modifier.fillMaxSize()
+                    }
+                ) {
+                    MoneyAppNavGraph(
+                        navController = navController,
+                        onNavigateToSettings = {
+                            navController.navigate(Screen.Settings.route)
+                        }
+                    )
+                }
+            }
         }
     }
 }

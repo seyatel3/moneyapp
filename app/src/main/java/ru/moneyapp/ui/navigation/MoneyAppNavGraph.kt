@@ -5,12 +5,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
-import androidx.navigation.NavType
 import ru.moneyapp.ui.UiFlowViewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import androidx.navigation.navArgument
 import ru.moneyapp.ui.categories.CategoriesScreen
 import ru.moneyapp.ui.dashboard.DashboardScreen
 import ru.moneyapp.ui.analytics.AnalyticsScreen
@@ -27,9 +25,6 @@ sealed class Screen(val route: String) {
     object Analytics : Screen("analytics")
     object Settings : Screen("settings")
     object Categories : Screen("categories")
-    object EditTransaction : Screen("editTransaction?id={id}") {
-        fun createRoute(id: String) = "editTransaction?id=$id"
-    }
 }
 
 @androidx.compose.runtime.Composable
@@ -77,7 +72,6 @@ fun MoneyAppNavGraph(
 
         composable(Screen.Transactions.route) {
             TransactionsScreen(
-                onNavigateToSettings = onNavigateToSettings,
                 uiFlowViewModel = uiFlowViewModel
             )
         }
@@ -104,21 +98,6 @@ fun MoneyAppNavGraph(
 
         composable(Screen.Categories.route) {
             CategoriesScreen()
-        }
-
-        composable(
-            route = Screen.EditTransaction.route,
-            arguments = listOf(
-                navArgument("id") { type = NavType.StringType }
-            )
-        ) { backStackEntry ->
-            // Edit transaction screen - handled within TransactionsScreen for now
-            val id = backStackEntry.arguments?.getString("id")
-            TransactionsScreen(
-                onNavigateToSettings = onNavigateToSettings,
-                editTransactionId = id,
-                uiFlowViewModel = uiFlowViewModel
-            )
         }
     }
 }

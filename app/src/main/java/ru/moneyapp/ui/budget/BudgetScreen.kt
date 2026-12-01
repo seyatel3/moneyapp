@@ -5,6 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -13,6 +15,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material.icons.rounded.PriorityHigh
 import androidx.compose.material.icons.rounded.ReceiptLong
@@ -35,13 +38,17 @@ import ru.moneyapp.domain.model.*
 import ru.moneyapp.ui.l10n.L10n
 import ru.moneyapp.ui.l10n.label
 import ru.moneyapp.ui.theme.MoneyTypography
+import ru.moneyapp.ui.theme.LocalCurrency
 import ru.moneyapp.ui.theme.categoryIcon
 import ru.moneyapp.ui.theme.categoryTint
 import ru.moneyapp.ui.theme.expenseTextColor
 import ru.moneyapp.ui.theme.incomeTextColor
 import ru.moneyapp.ui.theme.savingsTextColor
 import ru.moneyapp.ui.theme.warningTextColor
+import ru.moneyapp.ui.theme.withCurrency
+import ru.moneyapp.ui.theme.FieldShape
 import java.text.DecimalFormat
+import kotlin.math.roundToLong
 
 @Composable
 fun BudgetScreen(
@@ -114,6 +121,10 @@ fun BudgetScreen(
                     IconButton(onClick = { viewModel.nextMonth() }) {
                         Icon(Icons.Rounded.ChevronRight, contentDescription = L10n.s.nextMonth)
                     }
+                    // v1.12.0: after paging months, jump back to the current one
+                    IconButton(onClick = { viewModel.backToCurrentMonth() }) {
+                        Icon(Icons.Rounded.DateRange, contentDescription = L10n.s.today)
+                    }
                 }
             }
 
@@ -151,25 +162,29 @@ fun BudgetScreen(
 
             // v1.11.5: add an explicit plan for the selected month — the same
             // dialog edits the cards below (parity with the mini-app).
-            item {
-                FilledTonalButton(
-                    onClick = { showAddPlan = true },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(L10n.s.budAddPlan, style = MoneyTypography.labelLarge)
+            // v1.12.0: hidden in the empty state, where the CTA lives inside it.
+            val isEmptyState = budgetStatus.isEmpty() && capState is BudgetCapState.Disabled
+            if (!isEmptyState) {
+                item {
+                    FilledTonalButton(
+                        onClick = { showAddPlan = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(L10n.s.budAddPlan, style = MoneyTypography.labelLarge)
+                    }
                 }
             }
 
             // "Not configured" only when nothing is configured at all: no plans,
             // no cap, no income link. A linked cap with zero income so far is
             // AwaitingIncome, not Disabled.
-            if (budgetStatus.isEmpty() && capState is BudgetCapState.Disabled) {
+            if (isEmptyState) {
                 item {
                     Box(
                         modifier = Modifier
@@ -200,6 +215,18 @@ fun BudgetScreen(
                                 style = MoneyTypography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            // v1.12.0: the CTA lives inside the empty state now,
+                            // not only as the detached button above
+                            Spacer(modifier = Modifier.height(12.dp))
+                            FilledTonalButton(onClick = { showAddPlan = true }) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(L10n.s.budAddPlan, style = MoneyTypography.labelLarge)
+                            }
                         }
                     }
                 }
@@ -268,7 +295,7 @@ fun BudgetScreen(
                         Card(
                             modifier = Modifier.fillMaxWidth(),
                             colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                             ),
                             shape = MaterialTheme.shapes.large,
                             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
@@ -291,7 +318,7 @@ fun BudgetScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "${formatter.format(status.actualRubles)} ₽",
+                                    text = "${formatter.format(status.actualRubles)}".withCurrency(),
                                     style = MoneyTypography.amountMedium,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
@@ -353,14 +380,19 @@ private fun PlanDialog(
     onDelete: () -> Unit
 ) {
     val s = L10n.s
+    val currency = LocalCurrency.current
     var type by remember { mutableStateOf(status?.type ?: BudgetType.EXPENSE) }
     var category by remember { mutableStateOf(status?.category.orEmpty()) }
     var amountText by remember {
         mutableStateOf(if (status != null) (status.plannedKopecks / 100).toString() else "")
     }
-    val amountKopecks = (amountText.filter { it.isDigit() }.toLongOrNull() ?: 0L) * 100
+    // v1.12.0: decimals allowed (the model stores kopecks)
+    val amountKopecks = amountText.replace(',', '.').toDoubleOrNull()
+        ?.let { (it * 100).roundToLong() } ?: 0L
     val txType = TransactionType.valueOf(type.name)
     val canSave = category.isNotEmpty() && amountKopecks > 0
+    // v1.12.0: deleting a plan is destructive — confirm first
+    var confirmDelete by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -401,11 +433,14 @@ private fun PlanDialog(
                 }
                 OutlinedTextField(
                     value = amountText,
-                    onValueChange = { amountText = it.filter { ch -> ch.isDigit() } },
-                    label = { Text(s.budPlanAmount) },
+                    onValueChange = { newValue ->
+                        amountText = if (newValue.count { ch -> ch == '.' || ch == ',' } > 1) amountText
+                        else newValue.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' }
+                    },
+                    label = { Text(s.budPlanAmount(currency)) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = FieldShape,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                 )
                 // The row's origin decides the hint (and whether delete exists)
@@ -426,8 +461,16 @@ private fun PlanDialog(
         },
         confirmButton = {
             if (status != null && status.source == "explicit") {
-                TextButton(onClick = onDelete) {
-                    Text(s.delete, color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = {
+                    if (confirmDelete) {
+                        confirmDelete = false
+                        onDelete()
+                    } else {
+                        confirmDelete = true
+                    }
+                }) {
+                    Text(if (confirmDelete) s.deleteConfirmText else s.delete,
+                        color = MaterialTheme.colorScheme.error)
                 }
             }
             Button(
@@ -451,6 +494,7 @@ private fun CapCard(
     cap: BudgetCapInfo,
     formatter: DecimalFormat
 ) {
+    val currency = LocalCurrency.current
     val statusColor = when (cap.status) {
         BudgetCapStatus.OK -> incomeTextColor()
         BudgetCapStatus.CLOSE -> warningTextColor()
@@ -465,7 +509,7 @@ private fun CapCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),
         shape = MaterialTheme.shapes.large,
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
@@ -474,7 +518,7 @@ private fun CapCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -500,7 +544,7 @@ private fun CapCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "${formatter.format(cap.spentRubles)} / ${formatter.format(cap.capRubles)} ₽",
+                    text = "${formatter.format(cap.spentRubles)} / ${formatter.format(cap.capRubles)}".withCurrency(),
                     style = MoneyTypography.amountMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
@@ -516,7 +560,7 @@ private fun CapCard(
             }
 
             LinearProgressIndicator(
-                progress = { (cap.percentage.coerceIn(0.0, 1.0)).toFloat() },
+                progress = { (cap.percentage.coerceIn(0.0, 1.5)).toFloat() },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(8.dp),
@@ -527,9 +571,9 @@ private fun CapCard(
 
             Text(
                 text = if (cap.remainingKopecks >= 0) {
-                    L10n.s.budLeft(formatter.format(cap.remainingKopecks / 100.0))
+                    L10n.s.budLeft(formatter.format(cap.remainingKopecks / 100.0), currency)
                 } else {
-                    L10n.s.budOver(formatter.format((-cap.remainingKopecks) / 100.0))
+                    L10n.s.budOver(formatter.format((-cap.remainingKopecks) / 100.0), currency)
                 },
                 style = MoneyTypography.labelSmall,
                 color = if (cap.remainingKopecks >= 0) {
@@ -550,10 +594,11 @@ private fun AwaitingIncomeCard(
     spentKopecks: Long,
     formatter: DecimalFormat
 ) {
+    val currency = LocalCurrency.current
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),
         shape = MaterialTheme.shapes.large,
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
@@ -562,7 +607,7 @@ private fun AwaitingIncomeCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -589,7 +634,7 @@ private fun AwaitingIncomeCard(
             )
 
             Text(
-                text = L10n.s.budSpentThisMonth(formatter.format(spentKopecks / 100.0)),
+                text = L10n.s.budSpentThisMonth(formatter.format(spentKopecks / 100.0), currency),
                 style = MoneyTypography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -606,6 +651,7 @@ private fun MedianCapCard(
     medianKopecks: Long,
     formatter: DecimalFormat
 ) {
+    val currency = LocalCurrency.current
     val statusColor = when (cap.status) {
         BudgetCapStatus.OK -> incomeTextColor()
         BudgetCapStatus.CLOSE -> warningTextColor()
@@ -620,7 +666,7 @@ private fun MedianCapCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),
         shape = MaterialTheme.shapes.large,
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
@@ -629,7 +675,7 @@ private fun MedianCapCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -655,7 +701,7 @@ private fun MedianCapCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "${formatter.format(cap.spentRubles)} / ${formatter.format(cap.capRubles)} ₽",
+                    text = "${formatter.format(cap.spentRubles)} / ${formatter.format(cap.capRubles)}".withCurrency(),
                     style = MoneyTypography.amountMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
@@ -671,7 +717,7 @@ private fun MedianCapCard(
             }
 
             LinearProgressIndicator(
-                progress = { (cap.percentage.coerceIn(0.0, 1.0)).toFloat() },
+                progress = { (cap.percentage.coerceIn(0.0, 1.5)).toFloat() },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(8.dp),
@@ -681,7 +727,7 @@ private fun MedianCapCard(
             )
 
             Text(
-                text = L10n.s.budMedianIncomeText(pct, formatter.format(medianKopecks / 100.0)),
+                text = L10n.s.budMedianIncomeText(pct, formatter.format(medianKopecks / 100.0), currency),
                 style = MoneyTypography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -744,13 +790,19 @@ private fun BudgetCategoryCard(
         BudgetStatus.UNDER -> Icons.Rounded.TrendingDown
     }
     val tint = categoryTint(status.category)
+    // v1.12.0: hoisted out of the semantics lambda — it is not @Composable
+    val currency = LocalCurrency.current
 
     Card(
         modifier = Modifier
             .fillMaxWidth()
+            .semantics(mergeDescendants = true) {
+                // v1.12.0: tell TalkBack the whole card is one tappable "edit plan"
+                contentDescription = "${status.category}: ${formatter.format(status.actualRubles)} / ${formatter.format(status.plannedRubles)} $currency. ${L10n.s.budEditPlan}"
+            }
             .clickable { onCard() },
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),
         shape = MaterialTheme.shapes.large,
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
@@ -771,7 +823,7 @@ private fun BudgetCategoryCard(
                     modifier = Modifier
                         .weight(1f, fill = false)
                         .padding(end = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
@@ -798,7 +850,7 @@ private fun BudgetCategoryCard(
                     )
                 }
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
@@ -808,7 +860,7 @@ private fun BudgetCategoryCard(
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = "${formatter.format(status.actualRubles)} / ${formatter.format(status.plannedRubles)} ₽",
+                        text = "${formatter.format(status.actualRubles)} / ${formatter.format(status.plannedRubles)}".withCurrency(),
                         style = MoneyTypography.amountSmall,
                         color = typeColor,
                         maxLines = 1,
@@ -836,7 +888,8 @@ private fun BudgetCategoryCard(
             ) {
                 Text(
                     text = L10n.s.budDifference(
-                        "${if (status.differenceRubles >= 0) "+" else ""}${formatter.format(status.differenceRubles)}"
+                        "${if (status.differenceRubles >= 0) "+" else ""}${formatter.format(status.differenceRubles)}",
+                        LocalCurrency.current
                     ),
                     style = MoneyTypography.labelSmall,
                     color = if (status.differenceRubles >= 0) incomeTextColor() else expenseTextColor(),

@@ -26,14 +26,17 @@ import androidx.compose.material.icons.rounded.TrendingDown
 import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -67,6 +70,7 @@ import ru.moneyapp.ui.theme.categoryTint
 import ru.moneyapp.ui.theme.expenseTextColor
 import ru.moneyapp.ui.theme.incomeTextColor
 import ru.moneyapp.ui.theme.savingsTextColor
+import ru.moneyapp.ui.theme.FieldShape
 
 @Composable
 fun CategoriesScreen(
@@ -119,7 +123,7 @@ fun CategoriesScreen(
             )
             FilledTonalButton(
                 onClick = { showAddDialog = true },
-                shape = RoundedCornerShape(12.dp)
+                shape = FieldShape
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Add,
@@ -220,7 +224,7 @@ fun CategoriesScreen(
     }
 
     if (showAddDialog) {
-        AddCategoryDialog(
+        AddCategorySheet(
             onDismiss = { showAddDialog = false },
             onAdd = { name, iconKey, type ->
                 viewModel.add(name, iconKey, type)
@@ -230,7 +234,7 @@ fun CategoriesScreen(
     }
 
     editTarget?.let { target ->
-        EditCategoryDialog(
+        EditCategorySheet(
             initial = target,
             onDismiss = { editTarget = null },
             onSave = { new ->
@@ -415,20 +419,24 @@ private fun CategoryRow(
         Spacer(modifier = Modifier.width(4.dp))
 
         // v1.10.0: explicit delete (the row tap now edits)
+        // v1.12.0: 48dp touch target (22 + 13*2 padding, was ~34dp)
         Icon(
             imageVector = Icons.Rounded.Delete,
             contentDescription = L10n.s.delete,
             tint = colorScheme.onSurfaceVariant,
             modifier = Modifier
                 .size(22.dp)
-                .padding(6.dp)
+                .padding(13.dp)
                 .clickable(onClick = onDelete)
         )
     }
 }
 
+// v1.12.0: ModalBottomSheet instead of the cramped AlertDialog — the icon
+// grid gets room to breathe and the sheet dismisses by swipe
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AddCategoryDialog(
+private fun AddCategorySheet(
     onDismiss: () -> Unit,
     // v1.9.0: iconKey = the user's picker choice (null = automatic by name)
     onAdd: (name: String, iconKey: String?, type: TransactionType) -> Unit
@@ -438,65 +446,80 @@ private fun AddCategoryDialog(
     var iconKey by remember { mutableStateOf<String?>(null) }
     var type by remember { mutableStateOf(TransactionType.EXPENSE) }
 
-    AlertDialog(
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = { Text(s.catNewTitle) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text(s.catName) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp)
+        sheetState = rememberModalBottomSheetState()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Text(
+                text = s.catNewTitle,
+                style = MoneyTypography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text(s.catName) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                shape = FieldShape
+            )
+            // v1.9.0: icon grid replaces the free-text emoji field
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(s.catIcon, style = MoneyTypography.labelMedium)
+                CategoryIconPicker(
+                    selected = iconKey,
+                    onSelect = { iconKey = it }
                 )
-                // v1.9.0: icon grid replaces the free-text emoji field
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(s.catIcon, style = MoneyTypography.labelMedium)
-                    CategoryIconPicker(
-                        selected = iconKey,
-                        onSelect = { iconKey = it }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    TransactionType.INCOME,
+                    TransactionType.EXPENSE,
+                    TransactionType.SAVINGS
+                ).forEach { t ->
+                    FilterChip(
+                        selected = type == t,
+                        onClick = { type = t },
+                        label = { Text(t.label(), style = MoneyTypography.labelMedium) },
+                        modifier = Modifier.weight(1f)
                     )
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(
-                        TransactionType.INCOME,
-                        TransactionType.EXPENSE,
-                        TransactionType.SAVINGS
-                    ).forEach { t ->
-                        FilterChip(
-                            selected = type == t,
-                            onClick = { type = t },
-                            label = { Text(t.label(), style = MoneyTypography.labelMedium) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
+            }
+            // v1.12.0: dialog-style actions, right-aligned
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = onDismiss) {
+                    Text(s.cancel)
+                }
+                Button(
+                    onClick = { onAdd(name.trim(), iconKey, type) },
+                    enabled = name.isNotBlank()
+                ) {
+                    Text(s.add, style = MoneyTypography.labelLarge)
                 }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = { onAdd(name.trim(), iconKey, type) },
-                enabled = name.isNotBlank()
-            ) {
-                Text(s.add, style = MoneyTypography.labelLarge)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(s.cancel)
-            }
         }
-    )
+    }
 }
 
 /**
  * v1.10.0: edit an existing category — rename, change type, or pick a new icon.
  * The new (name, type) is propagated to linked transactions and budget rows.
+ * v1.12.0: bottom sheet (see [AddCategorySheet]).
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun EditCategoryDialog(
+private fun EditCategorySheet(
     initial: Category,
     onDismiss: () -> Unit,
     onSave: (Category) -> Unit
@@ -506,68 +529,80 @@ private fun EditCategoryDialog(
     var iconKey by remember { mutableStateOf(initial.icon) }
     var type by remember { mutableStateOf(initial.type) }
 
-    AlertDialog(
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = { Text(s.catEditTitle) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text(s.catName) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp)
+        sheetState = rememberModalBottomSheetState()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Text(
+                text = s.catEditTitle,
+                style = MoneyTypography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text(s.catName) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                shape = FieldShape
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(s.catIcon, style = MoneyTypography.labelMedium)
+                CategoryIconPicker(
+                    selected = iconKey,
+                    onSelect = { iconKey = it }
                 )
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(s.catIcon, style = MoneyTypography.labelMedium)
-                    CategoryIconPicker(
-                        selected = iconKey,
-                        onSelect = { iconKey = it }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    TransactionType.INCOME,
+                    TransactionType.EXPENSE,
+                    TransactionType.SAVINGS
+                ).forEach { t ->
+                    FilterChip(
+                        selected = type == t,
+                        onClick = { type = t },
+                        label = { Text(t.label(), style = MoneyTypography.labelMedium) },
+                        modifier = Modifier.weight(1f)
                     )
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(
-                        TransactionType.INCOME,
-                        TransactionType.EXPENSE,
-                        TransactionType.SAVINGS
-                    ).forEach { t ->
-                        FilterChip(
-                            selected = type == t,
-                            onClick = { type = t },
-                            label = { Text(t.label(), style = MoneyTypography.labelMedium) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-                Text(
-                    text = s.catRenameHint,
-                    style = MoneyTypography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val trimmed = name.trim()
-                    if (trimmed.isNotEmpty()) {
-                        onSave(
-                            initial.copy(name = trimmed, icon = iconKey, type = type)
-                        )
-                    }
-                },
-                enabled = name.isNotBlank()
+            Text(
+                text = s.catRenameHint,
+                style = MoneyTypography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(s.save, style = MoneyTypography.labelLarge)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(s.cancel)
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = onDismiss) {
+                    Text(s.cancel)
+                }
+                Button(
+                    onClick = {
+                        val trimmed = name.trim()
+                        if (trimmed.isNotEmpty()) {
+                            onSave(
+                                initial.copy(name = trimmed, icon = iconKey, type = type)
+                            )
+                        }
+                    },
+                    enabled = name.isNotBlank()
+                ) {
+                    Text(s.save, style = MoneyTypography.labelLarge)
+                }
             }
         }
-    )
+    }
 }
 
 @Composable

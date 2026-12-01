@@ -27,8 +27,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import ru.moneyapp.ui.l10n.L10n
 import ru.moneyapp.ui.theme.CategoryIconPalette
 
 /**
@@ -55,6 +59,8 @@ fun CategoryIconPicker(
         ) {
             IconTile(
                 icon = Icons.Rounded.AutoAwesome,
+                // v1.12.0: TalkBack label — 44dp tiles have no visible text
+                label = L10n.s.catIconAuto,
                 selected = selected == null,
                 onClick = { onSelect(null) },
                 tileSize = 44.dp
@@ -62,6 +68,7 @@ fun CategoryIconPicker(
             CategoryIconPalette.forEach { option ->
                 IconTile(
                     icon = option.icon,
+                    label = L10n.s.catIconOption(option.key),
                     selected = selected == option.key,
                     onClick = { onSelect(option.key) },
                     tileSize = 44.dp
@@ -82,6 +89,7 @@ fun CategoryIconPicker(
         item(key = "auto") {
             IconTile(
                 icon = Icons.Rounded.AutoAwesome,
+                label = L10n.s.catIconAuto,
                 selected = selected == null,
                 onClick = { onSelect(null) }
             )
@@ -89,6 +97,7 @@ fun CategoryIconPicker(
         items(CategoryIconPalette, key = { it.key }) { option ->
             IconTile(
                 icon = option.icon,
+                label = L10n.s.catIconOption(option.key),
                 selected = selected == option.key,
                 onClick = { onSelect(option.key) }
             )
@@ -99,6 +108,8 @@ fun CategoryIconPicker(
 @Composable
 private fun IconTile(
     icon: ImageVector,
+    // v1.12.0: explicit TalkBack label for every tile
+    label: String,
     selected: Boolean,
     onClick: () -> Unit,
     tileSize: Dp = Dp.Unspecified
@@ -119,7 +130,13 @@ private fun IconTile(
                 else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
                 shape = RoundedCornerShape(10.dp)
             )
-            .clickable(onClick = onClick),
+            .clickable(onClick = onClick)
+            // v1.12.0: the bare icon is invisible to TalkBack — name the tile
+            // and announce the selection state
+            .semantics {
+                contentDescription = label
+                if (selected) stateDescription = L10n.s.catIconSelected
+            },
         contentAlignment = Alignment.Center
     ) {
         Icon(

@@ -59,6 +59,11 @@ class BudgetViewModel @Inject constructor(
         _selectedMonth.value = ym.monthValue
         _selectedYear.value = ym.year
     }
+    // v1.12.0: paged months need a way back to the current one
+    fun backToCurrentMonth() {
+        _selectedMonth.value = YearMonth.now().monthValue
+        _selectedYear.value = YearMonth.now().year
+    }
 
     // Budget status for the current month. Combined with the settings and
     // template flows so the tab reacts live to settings changes (e.g.

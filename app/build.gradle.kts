@@ -16,8 +16,8 @@ android {
         applicationId = "ru.moneyapp"
         minSdk = 26
         targetSdk = 35
-        versionCode = 29
-        versionName = "1.11.10"
+        versionCode = 30
+        versionName = "1.12.0"
         vectorDrawables {
             useSupportLibrary = true
         }

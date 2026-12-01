@@ -67,6 +67,8 @@ import androidx.compose.material.icons.rounded.WorkHistory
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -131,7 +133,7 @@ private val LightOnPrimaryContainer = Color(0xFF064E3B)
 
 private val LightOnSurface = Color(0xFF14181F)
 private val LightOnSurfaceVariant = Color(0xFF5C6675)
-private val LightError = Color(0xFFDC4C3F)
+private val LightError = Color(0xFFC62828) // AA: 4.5:1 on white (DC4C3F was ~4.0)
 
 private val LightIncome = Color(0xFF16A34A)
 private val LightExpense = Color(0xFFF97066)
@@ -349,6 +351,18 @@ object MotionTokens {
 // Set by MoneyAppTheme, reflects the active theme.
 internal val LocalDarkTheme = compositionLocalOf { false }
 
+// System "remove animations" (Settings > Accessibility > Animator duration = 0).
+// All app animations must check this and render the final state instantly.
+val LocalReducedMotion = staticCompositionLocalOf { false }
+
+// User's currency symbol (Settings > Лимит/Сумма fields). "₽" is a fallback,
+// never hardcode a symbol in screen templates.
+val LocalCurrency = staticCompositionLocalOf { "₽" }
+
+/** Appends the user-configured currency symbol to an already-formatted amount. */
+@Composable
+fun String.withCurrency(): String = "$this ${LocalCurrency.current}"
+
 @Composable
 fun incomeColor(): Color = if (LocalDarkTheme.current) DarkIncome else LightIncome
 
@@ -392,20 +406,6 @@ fun balanceCardTextColor(): Color =
 @Composable
 fun balanceCardSubTextColor(): Color =
     if (LocalDarkTheme.current) Color(0x99A7F3D0) else Color(0x99064E3B)
-
-// --- Legacy aliases (old screens imported these directly) --------------------
-@Deprecated("Use incomeColor()", ReplaceWith("incomeColor()"))
-val PrimaryColor: Color = Color(0xFF0D47A1)
-@Deprecated("Use incomeColor()", ReplaceWith("incomeColor()"))
-val IncomeColor: Color = Color(0xFF4CAF50)
-@Deprecated("Use expenseColor()", ReplaceWith("expenseColor()"))
-val ExpenseColor: Color = Color(0xFFEF5350)
-@Deprecated("Use savingsColor()", ReplaceWith("savingsColor()"))
-val SavingsColor: Color = Color(0xFF6A1B9A)
-@Deprecated("Use warningColor()", ReplaceWith("warningColor()"))
-val NormColor: Color = Color(0xFF8D6E63)
-@Deprecated("Use MaterialTheme.colorScheme.background", ReplaceWith("MaterialTheme.colorScheme.background"))
-val NeutralBg: Color = Color(0xFFF5F5F5)
 
 // --- Category icons ----------------------------------------------------------
 // One vector style everywhere (Material Symbols Rounded, same stroke).
@@ -554,7 +554,20 @@ fun MoneyAppTheme(
     // behind the status bar. Painting the status bar a fixed color on top
     // produced a two-tone header (blue bar over the surface app bar).
 
-    CompositionLocalProvider(LocalDarkTheme provides darkTheme) {
+    // Read once per Activity (the setting rarely changes mid-session).
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val reducedMotion = remember {
+        android.provider.Settings.Global.getFloat(
+            context.contentResolver,
+            android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+            1f
+        ) == 0f
+    }
+
+    CompositionLocalProvider(
+        LocalDarkTheme provides darkTheme,
+        LocalReducedMotion provides reducedMotion
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = m3Typography,

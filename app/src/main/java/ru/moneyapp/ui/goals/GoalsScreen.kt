@@ -10,6 +10,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Error
+import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material3.*
@@ -30,11 +31,16 @@ import ru.moneyapp.ui.l10n.label
 import ru.moneyapp.ui.theme.MoneyTypography
 import ru.moneyapp.ui.theme.expenseTextColor
 import ru.moneyapp.ui.theme.incomeTextColor
+import ru.moneyapp.ui.theme.LocalCurrency
 import ru.moneyapp.ui.theme.savingsColor
 import ru.moneyapp.ui.theme.savingsTextColor
+import ru.moneyapp.ui.theme.FieldShape
 import java.text.DecimalFormat
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import kotlin.math.roundToLong
 
 @Composable
 fun GoalsScreen(
@@ -45,6 +51,8 @@ fun GoalsScreen(
     var showCreateDialog by remember { mutableStateOf(false) }
     var showContributionDialog by remember { mutableStateOf<SavingsGoalState?>(null) }
     var showEditDialog by remember { mutableStateOf<SavingsGoalState?>(null) }
+    // v1.12.0: deleting a goal destroys all its contributions — confirm first
+    var confirmDeleteGoal by remember { mutableStateOf<SavingsGoalState?>(null) }
 
     val formatter = remember { DecimalFormat("#,###") }
     val dateFormatter = remember { DateTimeFormatter.ofPattern("dd.MM.yyyy") }
@@ -96,7 +104,7 @@ fun GoalsScreen(
                     dateFormatter = dateFormatter,
                     onAddContribution = { showContributionDialog = goalState },
                     onEdit = { showEditDialog = goalState },
-                    onDelete = { viewModel.deleteGoal(goalState.goal) }
+                    onDelete = { confirmDeleteGoal = goalState }
                 )
             }
         }
@@ -105,7 +113,7 @@ fun GoalsScreen(
             Button(
                 onClick = { showCreateDialog = true },
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp)
+                shape = FieldShape
             ) {
                 Text(L10n.s.goalCreateBtn, style = MoneyTypography.labelLarge)
             }
@@ -149,6 +157,30 @@ fun GoalsScreen(
             }
         )
     }
+
+    // v1.12.0: delete confirmation (contributes are destroyed too)
+    confirmDeleteGoal?.let { goalState ->
+        AlertDialog(
+            onDismissRequest = { confirmDeleteGoal = null },
+            title = { Text(L10n.s.goalDeleteTitle) },
+            text = { Text(L10n.s.goalDeleteBody(goalState.goal.name)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.deleteGoal(goalState.goal)
+                        confirmDeleteGoal = null
+                    }
+                ) {
+                    Text(L10n.s.delete, color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDeleteGoal = null }) {
+                    Text(L10n.s.cancel)
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -161,6 +193,7 @@ private fun GoalCard(
     onDelete: () -> Unit
 ) {
     val goal = goalState.goal
+    val currency = LocalCurrency.current
     val statusColor = when (goalState.status) {
         GoalStatus.COMPLETED -> incomeTextColor()
         GoalStatus.IN_PROGRESS -> savingsColor()
@@ -175,7 +208,7 @@ private fun GoalCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),
         shape = MaterialTheme.shapes.large,
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
@@ -220,7 +253,7 @@ private fun GoalCard(
                         imageVector = statusIcon,
                         contentDescription = null,
                         tint = statusColor,
-                        modifier = Modifier.size(14.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                     Text(
                         // v1.9.0: localized status label (follows the in-app language)
@@ -242,14 +275,14 @@ private fun GoalCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "${formatter.format(goalState.currentAmountRubles)} ₽",
+                        text = "${formatter.format(goalState.currentAmountRubles)} $currency",
                         style = MoneyTypography.amountMedium,
                         color = statusColor,
                         maxLines = 1,
                         softWrap = false
                     )
                     Text(
-                        text = "${formatter.format(goalState.goal.targetAmountRubles)} ₽",
+                        text = "${formatter.format(goalState.goal.targetAmountRubles)} $currency",
                         style = MoneyTypography.amountSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -280,7 +313,7 @@ private fun GoalCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = L10n.s.goalRemaining(formatter.format(goalState.remainingAmountRubles)),
+                    text = L10n.s.goalRemaining(formatter.format(goalState.remainingAmountRubles), currency),
                     style = MoneyTypography.labelSmall,
                     modifier = Modifier
                         .weight(1f, fill = false)
@@ -298,7 +331,7 @@ private fun GoalCard(
 
             // Recommended monthly
             Text(
-                text = L10n.s.goalRecommended(formatter.format(goalState.recommendedMonthlyRubles)),
+                text = L10n.s.goalRecommended(formatter.format(goalState.recommendedMonthlyRubles), currency),
                 style = MoneyTypography.labelSmall,
                 color = savingsTextColor(),
                 maxLines = 1,
@@ -310,27 +343,27 @@ private fun GoalCard(
                 FilledTonalButton(
                     onClick = onAddContribution,
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = FieldShape
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Savings,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp)
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(L10n.s.goalContribute, style = MoneyTypography.labelMedium)
                 }
                 FilledTonalButton(
                     onClick = onEdit,
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = FieldShape
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Edit,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp)
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(L10n.s.edit, style = MoneyTypography.labelMedium)
                 }
                 IconButton(onClick = onDelete) {
@@ -345,12 +378,24 @@ private fun GoalCard(
     }
 }
 
+/** "1234.56" / "1234,56" → 123456 kopecks (null when unparseable). */
+private fun rublesTextToKopecks(text: String): Long? {
+    val normalized = text.replace(',', '.').trim()
+    if (normalized.isEmpty()) return null
+    return (normalized.toDoubleOrNull()?.let { (it * 100).roundToLong() })
+        ?.takeIf { it > 0 }
+}
+
+// v1.12.0: M3 DatePicker is still experimental in material3 1.3
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CreateGoalDialog(
     initial: SavingsGoal? = null,
     onDismiss: () -> Unit,
     onCreate: (SavingsGoal) -> Unit
 ) {
+    val currency = LocalCurrency.current
+    val s = L10n.s
     var name by remember { mutableStateOf(initial?.name ?: "") }
     var description by remember { mutableStateOf(initial?.description ?: "") }
     var targetAmount by remember {
@@ -359,90 +404,138 @@ private fun CreateGoalDialog(
             if (rubles == rubles.toLong().toDouble()) rubles.toLong().toString() else rubles.toString()
         } ?: "")
     }
-    var deadline by remember {
-        mutableStateOf(initial?.let {
-            LocalDate.ofEpochDay(it.deadline).format(DateTimeFormatter.ofPattern("yyyy-MM-dd"))
-        } ?: "")
+    // v1.12.0: deadline picked with M3 DatePicker instead of free "yyyy-MM-dd" text
+    var deadlineDate by remember {
+        mutableStateOf(
+            initial?.let { LocalDate.ofEpochDay(it.deadline) } ?: LocalDate.now().plusMonths(1)
+        )
     }
+    var showDatePicker by remember { mutableStateOf(false) }
+
+    // v1.12.0: the save button used to swallow errors silently (catch{}) —
+    // now invalid amounts show a visible error instead of a dead button.
+    val targetKopecks = rublesTextToKopecks(targetAmount)
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial != null) L10n.s.goalEditTitle else L10n.s.goalNewTitle) },
+        title = { Text(if (initial != null) s.goalEditTitle else s.goalNewTitle) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text(L10n.s.goalName) },
+                    label = { Text(s.goalName) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp)
+                    shape = FieldShape
                 )
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
-                    label = { Text(L10n.s.goalDescription) },
+                    label = { Text(s.goalDescription) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp)
+                    shape = FieldShape
                 )
                 OutlinedTextField(
                     value = targetAmount,
-                    onValueChange = { targetAmount = it.filter { c -> c.isDigit() } },
-                    label = { Text(L10n.s.goalTarget) },
+                    onValueChange = { newValue ->
+                        // digits plus a single decimal separator
+                        targetAmount = if (newValue.count { c -> c == '.' || c == ',' } > 1) targetAmount
+                        else newValue.filter { c -> c.isDigit() || c == '.' || c == ',' }
+                    },
+                    label = { Text(s.goalTarget(currency)) },
+                    supportingText = if (targetAmount.isNotEmpty() && targetKopecks == null) {
+                        { Text(s.invalidAmount, color = MaterialTheme.colorScheme.error) }
+                    } else null,
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = FieldShape,
+                    isError = targetAmount.isNotEmpty() && targetKopecks == null,
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                         keyboardType = androidx.compose.ui.text.input.KeyboardType.Number
                     )
                 )
                 OutlinedTextField(
-                    value = deadline,
-                    onValueChange = { deadline = it },
-                    label = { Text(L10n.s.goalDeadlineField) },
+                    value = deadlineDate.format(DateTimeFormatter.ofPattern("dd.MM.yyyy")),
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text(s.goalDeadlineField) },
+                    trailingIcon = {
+                        IconButton(onClick = { showDatePicker = true }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Event,
+                                contentDescription = s.goalDeadlineField,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp)
+                    shape = FieldShape
                 )
             }
         },
         confirmButton = {
             Button(
                 onClick = {
-                    try {
-                        val edit = initial
-                        val goal = if (edit != null) {
-                            edit.copy(
-                                name = name,
-                                description = description,
-                                targetAmountKopecks = ((targetAmount.toDoubleOrNull() ?: 0.0) * 100).toLong(),
-                                deadline = LocalDate.parse(deadline).toEpochDay()
-                            )
-                        } else {
-                            SavingsGoal(
-                                name = name,
-                                description = description,
-                                targetAmountKopecks = ((targetAmount.toDoubleOrNull() ?: 0.0) * 100).toLong(),
-                                deadline = LocalDate.parse(deadline).toEpochDay()
-                            )
-                        }
-                        onCreate(goal)
-                    } catch (e: Exception) {
-                        // Invalid date format
+                    val kopecks = targetKopecks ?: return@Button
+                    val edit = initial
+                    val goal = if (edit != null) {
+                        edit.copy(
+                            name = name,
+                            description = description,
+                            targetAmountKopecks = kopecks,
+                            deadline = deadlineDate.toEpochDay()
+                        )
+                    } else {
+                        SavingsGoal(
+                            name = name,
+                            description = description,
+                            targetAmountKopecks = kopecks,
+                            deadline = deadlineDate.toEpochDay()
+                        )
                     }
+                    onCreate(goal)
                 },
-                enabled = name.isNotBlank() && targetAmount.isNotBlank() && deadline.isNotBlank()
+                enabled = name.isNotBlank() && targetKopecks != null
             ) {
-                Text(if (initial != null) L10n.s.save else L10n.s.create)
+                Text(if (initial != null) s.save else s.create)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(L10n.s.cancel)
+                Text(s.cancel)
             }
         }
     )
+
+    if (showDatePicker) {
+        val datePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = deadlineDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        )
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        datePickerState.selectedDateMillis?.let { millis ->
+                            deadlineDate = Instant.ofEpochMilli(millis)
+                                .atZone(ZoneOffset.UTC).toLocalDate()
+                        }
+                        showDatePicker = false
+                    }
+                ) { Text(s.ok) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) {
+                    Text(s.cancel)
+                }
+            }
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
 }
 
 @Composable
@@ -452,6 +545,7 @@ private fun ContributionDialog(
     onDismiss: () -> Unit,
     onContribute: (Long) -> Unit
 ) {
+    val currency = LocalCurrency.current
     var amount by remember { mutableStateOf("") }
 
     AlertDialog(
@@ -459,15 +553,18 @@ private fun ContributionDialog(
         title = { Text(L10n.s.goalContributionTitle(goalState.goal.name)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(L10n.s.goalSaved(formatter.format(goalState.currentAmountRubles)), style = MoneyTypography.bodyMedium)
-                Text(L10n.s.goalRemaining(formatter.format(goalState.remainingAmountRubles)), style = MoneyTypography.bodyMedium)
+                Text(L10n.s.goalSaved(formatter.format(goalState.currentAmountRubles), currency), style = MoneyTypography.bodyMedium)
+                Text(L10n.s.goalRemaining(formatter.format(goalState.remainingAmountRubles), currency), style = MoneyTypography.bodyMedium)
                 OutlinedTextField(
                     value = amount,
-                    onValueChange = { amount = it.filter { c -> c.isDigit() } },
-                    label = { Text(L10n.s.goalContributionAmount) },
+                    onValueChange = { newValue ->
+                        amount = if (newValue.count { c -> c == '.' || c == ',' } > 1) amount
+                        else newValue.filter { c -> c.isDigit() || c == '.' || c == ',' }
+                    },
+                    label = { Text(L10n.s.goalContributionAmount(currency)) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = FieldShape,
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                         keyboardType = androidx.compose.ui.text.input.KeyboardType.Number
                     )
@@ -477,10 +574,10 @@ private fun ContributionDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val amountKopecks = (amount.toDoubleOrNull() ?: 0.0) * 100
-                    if (amountKopecks > 0) onContribute(amountKopecks.toLong())
+                    val amountKopecks = rublesTextToKopecks(amount) ?: return@Button
+                    onContribute(amountKopecks)
                 },
-                enabled = amount.isNotBlank()
+                enabled = rublesTextToKopecks(amount) != null
             ) {
                 Text(L10n.s.goalContribute)
             }

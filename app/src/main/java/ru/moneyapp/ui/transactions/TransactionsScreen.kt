@@ -3,6 +3,10 @@ package ru.moneyapp.ui.transactions
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -35,10 +39,13 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -70,7 +77,11 @@ import ru.moneyapp.ui.theme.savingsTextColor
 import ru.moneyapp.ui.categories.CategoryIconPicker
 import ru.moneyapp.ui.l10n.L10n
 import ru.moneyapp.ui.l10n.label
+import ru.moneyapp.ui.theme.LocalCurrency
+import ru.moneyapp.ui.theme.LocalReducedMotion
 import ru.moneyapp.ui.theme.typeIcon
+import ru.moneyapp.ui.theme.withCurrency
+import ru.moneyapp.ui.theme.FieldShape
 import java.text.DecimalFormat
 import java.time.Instant
 import java.time.LocalDate
@@ -78,12 +89,11 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TransactionsScreen(
-    onNavigateToSettings: () -> Unit,
-    editTransactionId: String? = null,
     uiFlowViewModel: UiFlowViewModel,
     viewModel: TransactionsViewModel = hiltViewModel()
 ) {
@@ -279,18 +289,15 @@ fun TransactionsScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     // v1.10.0: #12 — compact search button; expands into the
-                    // field on tap. The query survives collapse, so the filter
-                    // stays active while the field is hidden.
+                    // field on tap. v1.12.0: X only collapses — the query
+                    // survives (and stays visible on the collapsed button),
+                    // so the filter remains active while the field is hidden.
                     item {
                         SearchExpandableField(
                             query = searchQuery,
                             onQueryChange = {
                                 searchQuery = it
                                 viewModel.setSearchQuery(it)
-                            },
-                            onClearAndCollapse = {
-                                searchQuery = ""
-                                viewModel.setSearchQuery("")
                             }
                         )
                     }
@@ -319,7 +326,7 @@ fun TransactionsScreen(
                                             contentDescription = null,
                                             modifier = Modifier.size(16.dp)
                                         )
-                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Spacer(modifier = Modifier.width(8.dp))
                                         Text(TransactionType.INCOME.label())
                                     }
                                 },
@@ -337,7 +344,7 @@ fun TransactionsScreen(
                                             contentDescription = null,
                                             modifier = Modifier.size(16.dp)
                                         )
-                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Spacer(modifier = Modifier.width(8.dp))
                                         Text(TransactionType.EXPENSE.label())
                                     }
                                 },
@@ -355,7 +362,7 @@ fun TransactionsScreen(
                                             contentDescription = null,
                                             modifier = Modifier.size(16.dp)
                                         )
-                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Spacer(modifier = Modifier.width(8.dp))
                                         Text(TransactionType.SAVINGS.label())
                                     }
                                 },
@@ -374,7 +381,7 @@ fun TransactionsScreen(
                                             contentDescription = null,
                                             modifier = Modifier.size(16.dp)
                                         )
-                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Spacer(modifier = Modifier.width(8.dp))
                                         Text(TransactionType.SAVINGS_SPEND.label())
                                     }
                                 },
@@ -393,7 +400,7 @@ fun TransactionsScreen(
                                             contentDescription = null,
                                             modifier = Modifier.size(16.dp)
                                         )
-                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Spacer(modifier = Modifier.width(8.dp))
                                         Text(L10n.s.txDateFilter)
                                     }
                                 },
@@ -451,6 +458,17 @@ fun TransactionsScreen(
                             }
 
                             items(dayTransactions, key = { "tx-${it.id}" }) { transaction ->
+                                // v1.12.0: one merged TalkBack label per row
+                                val txSign =
+                                    if (transaction.type == TransactionType.INCOME) "+" else "−"
+                                val a11yAmount = sumFormatter.format(transaction.amountRubles).withCurrency()
+                                val a11yLabel = buildString {
+                                    append(transaction.description.ifBlank { transaction.category })
+                                    if (transaction.description.isNotBlank()) {
+                                        append(", ").append(transaction.category)
+                                    }
+                                    append(", ").append(txSign).append(a11yAmount)
+                                }
                                 SwipeToDeleteRow(
                                     onClick = {
                                         editingTransaction = transaction
@@ -458,7 +476,8 @@ fun TransactionsScreen(
                                         scope.launch { sheetState.expand() }
                                     },
                                     onLongClick = { showDeleteConfirm = transaction },
-                                    onDelete = { showDeleteConfirm = transaction }
+                                    onDelete = { showDeleteConfirm = transaction },
+                                    a11yLabel = a11yLabel
                                 ) {
                                     TransactionItem(
                                         transaction = transaction,
@@ -491,12 +510,26 @@ fun TransactionsScreen(
         }
     }
 
-    // Delete confirmation
+    // Delete confirmation. v1.12.0: the body shows what is actually deleted —
+    // an empty description used to leave the dialog blank.
     showDeleteConfirm?.let { transaction ->
+        val deleteSign = if (transaction.type == TransactionType.INCOME) "+" else "−"
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = null },
             title = { Text(L10n.s.txDeleteTitle) },
-            text = { Text(transaction.description) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = transaction.description.ifBlank { transaction.category },
+                        style = MaterialTheme.typography.bodyLarge
+                    )
+                    Text(
+                        text = "${transaction.category} · $deleteSign${formatter.format(transaction.amountRubles)}".withCurrency(),
+                        style = MoneyTypography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -528,13 +561,13 @@ fun TransactionsScreen(
 }
 
 // v1.10.0: #12 — the search is a compact button that expands into a full
-// OutlinedTextField on tap (with auto-focus). "X" clears the query and
-// collapses; collapsing keeps the query so the filter stays applied.
+// OutlinedTextField on tap (with auto-focus). v1.12.0: "X" only collapses;
+// the query survives and stays visible on the collapsed button, so the
+// filter stays applied. Clear it by editing the field.
 @Composable
 private fun SearchExpandableField(
     query: String,
-    onQueryChange: (String) -> Unit,
-    onClearAndCollapse: () -> Unit
+    onQueryChange: (String) -> Unit
 ) {
     val s = L10n.s
     var expanded by remember { mutableStateOf(false) }
@@ -546,12 +579,16 @@ private fun SearchExpandableField(
     if (!expanded) {
         Surface(
             onClick = { expanded = true },
-            shape = RoundedCornerShape(12.dp),
+            shape = FieldShape,
             color = MaterialTheme.colorScheme.surfaceVariant,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            // v1.12.0: 48dp touch target (was ~38dp)
+            modifier = Modifier.heightIn(min = 48.dp)
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                modifier = Modifier
+                    .padding(horizontal = 14.dp)
+                    .height(48.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -592,10 +629,8 @@ private fun SearchExpandableField(
                 )
             },
             trailingIcon = {
-                IconButton(onClick = {
-                    onClearAndCollapse()
-                    expanded = false
-                }) {
+                // v1.12.0: collapse only — the query (and the filter) survive
+                IconButton(onClick = { expanded = false }) {
                     Icon(Icons.Rounded.Close, contentDescription = L10n.s.txClear)
                 }
             }
@@ -767,16 +802,17 @@ private fun DayHeader(
             modifier = Modifier.weight(1f, fill = false)
         )
         Text(
-            text = "${formatter.format(dayNet / 100.0)} ₽",
+            text = "${formatter.format(dayNet / 100.0)}".withCurrency(),
             style = MoneyTypography.amountSmall
         )
     }
 }
 
-// The card is intentionally NOT clickable: the row's tap, long-press and
-// swipe gestures are handled by a single detector in SwipeToDeleteRow, which
-// wraps this composable. A separate clickable node would win the touch slop
-// and starve the swipe gesture.
+// The card is intentionally NOT clickable: tap, long-press and swipe are
+// handled by SwipeToDeleteRow, which wraps this composable (v1.12.0: the
+// built-in clickable there owns tap/long-press, the pointer detector owns
+// the swipe — see that comment). A second clickable node here would fight
+// over the touch slop.
 @Composable
 private fun TransactionItem(
     transaction: Transaction,
@@ -796,7 +832,7 @@ private fun TransactionItem(
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
@@ -848,11 +884,12 @@ private fun TransactionItem(
             Spacer(modifier = Modifier.width(8.dp))
 
             Text(
-                text = "$sign${formatter.format(transaction.amountRubles)} ₽",
+                text = "$sign${formatter.format(transaction.amountRubles)}".withCurrency(),
                 style = MoneyTypography.amountMedium,
                 color = typeColor,
                 maxLines = 1,
-                softWrap = false
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -861,20 +898,22 @@ private fun TransactionItem(
 // Swipe a row left to reveal the delete action; releasing past the threshold
 // asks for confirmation (same dialog as the long-press path).
 //
-// One pointerInput owns ALL row gestures (tap = edit, long-press = delete
-// confirm, horizontal drag = swipe). A separate clickable node anywhere in
-// this subtree consumes the slop-crossing move event and the swipe would
-// never be recognized.
-//
-// The tap is gated on the pointer never leaving the touch slop: a fling or
-// a vertical scroll sets `vertical` as soon as the move exceeds the slop,
-// so releasing after a scroll never opens the edit sheet. No press-duration
-// delay is needed — a true tap already implies the finger stayed still.
+// v1.12.0: gesture ownership is split. Tap and long-press come from the
+// built-in `clickable` — it also registers the tap / long-press actions for
+// TalkBack (the old raw pointerInput was invisible to screen readers and the
+// row was untappable without a physical drag). Swipe is a separate detector
+// that only engages past the touch slop and consumes the horizontal moves,
+// so the two can never double-fire: on a tap the swipe detector sees no
+// movement at all, and on a swipe the built-in tap is already cancelled by
+// the slop-crossing move.
+// v1.12.0: combinedClickable is still @ExperimentalFoundationApi in 1.7.6
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SwipeToDeleteRow(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onDelete: () -> Unit,
+    a11yLabel: String,
     content: @Composable () -> Unit
 ) {
     val density = LocalDensity.current
@@ -885,25 +924,32 @@ private fun SwipeToDeleteRow(
     val thresholdPx = with(density) { 80.dp.toPx() }
     val offset = remember { mutableFloatStateOf(0f) }
     val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
+    val reducedMotion = LocalReducedMotion.current
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            .semantics(mergeDescendants = true) {
+                // v1.12.0: TalkBack reads the whole row as one item
+                contentDescription = a11yLabel
+            }
+            // v1.12.0: foundation 1.7.6's clickable() has no onLongClick —
+            // combinedClickable() disambiguates tap vs long-press for us
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = {
+                    // v1.12.0: haptic on the delete path (long-press)
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onLongClick()
+                }
+            )
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(false)
                     var horizontal = false
                     var vertical = false
-                    var longPressFired = false
                     var lastX = down.position.x
-                    // Long-press: the pointer stays within the slop for 500 ms.
-                    val longPressJob = scope.launch {
-                        delay(500L)
-                        if (!horizontal && !vertical) {
-                            longPressFired = true
-                            onLongClick()
-                        }
-                    }
                     var pointerReleased = false
                     var finalOffset = 0f
                     try {
@@ -912,8 +958,8 @@ private fun SwipeToDeleteRow(
                             val change = event.changes.firstOrNull { it.id == down.id }
                                 ?: break
                             if (!horizontal && !vertical) {
-                                val dx = kotlin.math.abs(change.position.x - down.position.x)
-                                val dy = kotlin.math.abs(change.position.y - down.position.y)
+                                val dx = abs(change.position.x - down.position.x)
+                                val dy = abs(change.position.y - down.position.y)
                                 if (dx > touchSlop && dx >= dy) {
                                     horizontal = true
                                 } else if (dy > touchSlop) {
@@ -938,21 +984,20 @@ private fun SwipeToDeleteRow(
                         }
                         finalOffset = offset.value
                     } finally {
-                        longPressJob.cancel()
                         if (horizontal) {
                             scope.launch {
-                                Animatable(offset.value).animateTo(0f) { offset.value = value }
+                                // v1.12.0: no snap-back animation under
+                                // "reduce motion"
+                                if (reducedMotion) {
+                                    offset.value = 0f
+                                } else {
+                                    Animatable(offset.value).animateTo(0f) { offset.value = value }
+                                }
                             }
                         }
                     }
-                    if (!pointerReleased) return@awaitEachGesture
-                    if (horizontal) {
-                        if (finalOffset <= -thresholdPx) onDelete()
-                    } else if (!vertical && !longPressFired) {
-                        // Tap: the pointer never moved beyond the touch slop.
-                        // A scroll/fling ends on a release, but `vertical` is
-                        // already true, so the edit sheet stays closed.
-                        onClick()
+                    if (pointerReleased && horizontal && finalOffset <= -thresholdPx) {
+                        onDelete()
                     }
                 }
             }
@@ -968,7 +1013,8 @@ private fun SwipeToDeleteRow(
             Icon(
                 imageVector = Icons.Rounded.Delete,
                 contentDescription = L10n.s.delete,
-                tint = Color.White,
+                // v1.12.0: color-scheme token instead of raw Color.White
+                tint = MaterialTheme.colorScheme.onError,
                 modifier = Modifier.padding(end = 16.dp)
             )
         }
@@ -1022,6 +1068,11 @@ private fun AddTransactionSheetContent(
     var showDatePicker by remember { mutableStateOf(false) }
     // v1.7.0: inline "new category" dialog
     var showAddCategoryDialog by remember { mutableStateOf(false) }
+    val currency = LocalCurrency.current
+    // v1.12.0: text -> kopecks; comma or dot as the decimal separator
+    fun amountToKopecks(text: String): Long =
+        text.replace(',', '.').toDoubleOrNull()?.let { (it * 100).roundToLong() } ?: 0L
+    val canSave = amountToKopecks(amount) > 0 && selectedCategory.isNotEmpty()
 
     // The sheet content is composed persistently (it survives
     // hidden/peek/expanded), so on every open the form is either pre-filled
@@ -1113,19 +1164,23 @@ private fun AddTransactionSheetContent(
 
             // Large amount input, pinned on top, numeric keyboard
             Text(
-                text = L10n.s.txAmount,
+                text = L10n.s.txAmount(currency),
                 style = MoneyTypography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(4.dp))
             OutlinedTextField(
                 value = amount,
-                onValueChange = { amount = it.filter { c -> c.isDigit() } },
+                onValueChange = { newValue ->
+                    // v1.12.0: decimals allowed — at most one separator
+                    amount = if (newValue.count { ch -> ch == '.' || ch == ',' } > 1) amount
+                    else newValue.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' }
+                },
                 placeholder = { Text("0", style = MoneyTypography.amountInput) },
                 modifier = Modifier.fillMaxWidth(),
                 textStyle = MoneyTypography.amountInput,
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = FieldShape,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Number,
                     imeAction = ImeAction.Done
@@ -1299,7 +1354,7 @@ private fun AddTransactionSheetContent(
             // existing row instead of inserting a new one.
             Button(
                 onClick = {
-                    if (amount.isNotBlank() && selectedCategory.isNotEmpty()) {
+                    if (canSave) {
                         val edit = editing
                         // Empty description and note are allowed (category is
                         // required — enforced by the enabled flag below).
@@ -1309,7 +1364,7 @@ private fun AddTransactionSheetContent(
                                 type = selectedType,
                                 category = selectedCategory,
                                 description = description,
-                                amountKopecks = ((amount.toDoubleOrNull() ?: 0.0) * 100).toLong(),
+                                amountKopecks = amountToKopecks(amount),
                                 paymentMethod = paymentMethod,
                                 note = note.ifBlank { null }
                             )
@@ -1319,7 +1374,7 @@ private fun AddTransactionSheetContent(
                                 type = selectedType,
                                 category = selectedCategory,
                                 description = description,
-                                amountKopecks = ((amount.toDoubleOrNull() ?: 0.0) * 100).toLong(),
+                                amountKopecks = amountToKopecks(amount),
                                 paymentMethod = paymentMethod,
                                 note = note.ifBlank { null }
                             )
@@ -1334,8 +1389,8 @@ private fun AddTransactionSheetContent(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary
                 ),
-                shape = RoundedCornerShape(12.dp),
-                enabled = amount.isNotBlank() && selectedCategory.isNotEmpty()
+                shape = FieldShape,
+                enabled = canSave
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Check,
@@ -1405,16 +1460,18 @@ private fun CategoryChip(
     val tint = categoryTint(name)
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
+        shape = FieldShape,
         color = if (selected) tint.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceVariant,
         border = BorderStroke(
             width = 1.dp,
             color = if (selected) tint else MaterialTheme.colorScheme.outlineVariant
-        )
+        ),
+        // v1.12.0: 40dp touch target (was ~32dp)
+        modifier = Modifier.heightIn(min = 40.dp)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
@@ -1441,16 +1498,18 @@ private fun CategoryChip(
 private fun QuickAddCategoryChip(onClick: () -> Unit) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
+        shape = FieldShape,
         color = MaterialTheme.colorScheme.surfaceVariant,
         border = BorderStroke(
             width = 1.dp,
             color = MaterialTheme.colorScheme.outlineVariant
-        )
+        ),
+        // v1.12.0: 40dp touch target (was ~32dp)
+        modifier = Modifier.heightIn(min = 40.dp)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
@@ -1496,7 +1555,7 @@ private fun QuickAddCategoryDialog(
                     label = { Text(s.catName) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp)
+                    shape = FieldShape
                 )
                 Text(
                     text = s.catWillBeAddedTo(type.label()),

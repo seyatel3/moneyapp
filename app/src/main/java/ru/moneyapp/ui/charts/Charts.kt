@@ -3,6 +3,7 @@ package ru.moneyapp.ui.charts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,19 +33,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import kotlin.math.roundToInt
 import ru.moneyapp.domain.model.CumulativeSavingsPoint
 import ru.moneyapp.ui.dashboard.MonthlyChartData
 import ru.moneyapp.ui.l10n.L10n
+import ru.moneyapp.ui.theme.LocalReducedMotion
 import ru.moneyapp.ui.theme.MoneyTypography
 import ru.moneyapp.ui.theme.MotionTokens
 import ru.moneyapp.ui.theme.expenseColor
 import ru.moneyapp.ui.theme.incomeColor
 import ru.moneyapp.ui.theme.savingsColor
+import ru.moneyapp.ui.theme.withCurrency
 import java.text.DecimalFormat
 
 /**
@@ -60,8 +62,13 @@ fun MonthlyBarChart(
     val incomeC = incomeColor()
     val expenseC = expenseColor()
     val progress = remember { Animatable(0f) }
+    val reducedMotion = LocalReducedMotion.current
     LaunchedEffect(Unit) {
-        if (progress.value < 1f) progress.animateTo(1f, MotionTokens.slow)
+        if (progress.value < 1f) {
+            // v1.12.0: skip the grow-in animation under "reduce motion"
+            if (reducedMotion) progress.snapTo(1f)
+            else progress.animateTo(1f, MotionTokens.slow)
+        }
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -77,6 +84,10 @@ fun MonthlyBarChart(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(200.dp)
+                .semantics {
+                    // v1.12.0: Canvas content is invisible to TalkBack otherwise
+                    contentDescription = L10n.s.anaBarsA11y
+                }
         ) {
             val slot = size.width / 12f
             val barW = (slot * 0.30f).coerceAtMost(18.dp.toPx())
@@ -162,10 +173,14 @@ fun CumulativeSavingsChart(
 ) {
     val lineColor = savingsColor()
     val formatter = remember { DecimalFormat("#,###") }
-    val density = LocalDensity.current
     val progress = remember { Animatable(0f) }
+    val reducedMotion = LocalReducedMotion.current
     LaunchedEffect(Unit) {
-        if (progress.value < 1f) progress.animateTo(1f, MotionTokens.slow)
+        if (progress.value < 1f) {
+            // v1.12.0: skip the draw-in animation under "reduce motion"
+            if (reducedMotion) progress.snapTo(1f)
+            else progress.animateTo(1f, MotionTokens.slow)
+        }
     }
 
     // v1.10.0: #8 — index of the tapped point (-1 = nothing selected).
@@ -186,22 +201,32 @@ fun CumulativeSavingsChart(
                 // v1.10.0: #8 — map the tap's x offset to the nearest point
                 .pointerInput(n) {
                     detectTapGestures { offset ->
-                        val padHpx = with(density) { 8.dp.toPx() }
-                        val stepX = (size.width - 2f * padHpx) / (n - 1)
-                        val idx = ((offset.x - padHpx) / stepX).roundToInt().coerceIn(0, n - 1)
+                        // v1.12.0: slot centers — the same math as the label
+                        // cells below, so the tap always lands on the label
+                        val idx = (offset.x / (size.width / n)).toInt().coerceIn(0, n - 1)
                         selected = if (selected == idx) -1 else idx
                     }
                 }
         ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val padH = 8.dp.toPx()
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .semantics {
+                        // v1.12.0: Canvas content is invisible to TalkBack otherwise
+                        contentDescription = L10n.s.anaCumA11y
+                    }
+            ) {
                 val padTop = 16.dp.toPx()
                 val padBottom = 8.dp.toPx()
-                val stepX = (size.width - 2f * padH) / (n - 1)
+                // v1.12.0: points sit at the CENTER of their label cell, so the
+                // weighted Row below aligns exactly (before: points spanned
+                // [8dp, W-8dp] vs row cells [0, W] — labels drifted by up to a
+                // half-cell in the middle of the axis)
+                val slot = size.width / n
                 val pts = (0 until n).map { i ->
                     val v = cumulativeData[i].cumulativeKopecks.toFloat() / maxVal.toFloat()
                     Offset(
-                        padH + i * stepX,
+                        slot * (i + 0.5f),
                         padTop + (1f - v) * (size.height - padTop - padBottom)
                     )
                 }
@@ -246,7 +271,7 @@ fun CumulativeSavingsChart(
             // Final value (hidden while a month is selected — its value is shown below)
             if (selected < 0) {
                 Text(
-                    text = "${formatter.format(cumulativeData.last().cumulativeRubles)} ₽",
+                    text = "${formatter.format(cumulativeData.last().cumulativeRubles)}".withCurrency(),
                     style = MoneyTypography.amountSmall,
                     color = lineColor,
                     modifier = Modifier
@@ -275,7 +300,7 @@ fun CumulativeSavingsChart(
         if (selected in cumulativeData.indices) {
             val point = cumulativeData[selected]
             Text(
-                text = "${L10n.monthFull(point.month)}: ${formatter.format(point.cumulativeRubles)} ₽",
+                text = "${L10n.monthFull(point.month)}: ${formatter.format(point.cumulativeRubles)}".withCurrency(),
                 style = MoneyTypography.labelMedium,
                 color = lineColor,
                 modifier = Modifier.padding(top = 6.dp)
@@ -297,8 +322,13 @@ fun CategoryDonutChart(
     modifier: Modifier = Modifier
 ) {
     val progress = remember { Animatable(0f) }
+    val reducedMotion = LocalReducedMotion.current
     LaunchedEffect(Unit) {
-        if (progress.value < 1f) progress.animateTo(1f, MotionTokens.slow)
+        if (progress.value < 1f) {
+            // v1.12.0: skip the sweep animation under "reduce motion"
+            if (reducedMotion) progress.snapTo(1f)
+            else progress.animateTo(1f, MotionTokens.slow)
+        }
     }
     val total = (segments.sumOf { it.second }.coerceAtLeast(1L)).toFloat()
 
@@ -306,6 +336,10 @@ fun CategoryDonutChart(
         Canvas(
             modifier = Modifier
                 .size(220.dp)
+                .semantics {
+                    // v1.12.0: Canvas content is invisible to TalkBack otherwise
+                    contentDescription = L10n.s.anaDonutA11y(centerValue)
+                }
         ) {
             val stroke = 26.dp.toPx()
             val gapDeg = 2.5f

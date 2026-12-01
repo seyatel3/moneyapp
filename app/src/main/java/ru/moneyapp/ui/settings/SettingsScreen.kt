@@ -6,6 +6,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,6 +48,7 @@ import ru.moneyapp.ui.theme.MoneyTypography
 import ru.moneyapp.ui.theme.expenseTextColor
 import ru.moneyapp.ui.theme.incomeTextColor
 import ru.moneyapp.ui.theme.savingsTextColor
+import ru.moneyapp.ui.theme.FieldShape
 
 private const val XLSX_MIME =
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -78,11 +81,19 @@ fun SettingsScreen(
     val budgetTemplates by viewModel.budgetTemplates.collectAsStateWithLifecycle(emptyList())
     val lastCrash by viewModel.lastCrash.collectAsStateWithLifecycle("")
 
-    // Text inputs are local state, synced to the persistent values (blank = off)
+    // Text inputs are local state, synced to the persistent values (blank = off).
+    // v1.12.0: the sync must not run while the field is focused — it used to
+    // rewrite the text on every keystroke ("100." snapped back to "100").
+    val capTextFocus = remember { mutableStateOf(false) }
     var capText by remember { mutableStateOf(kopecksToText(monthlyCapKopecks)) }
-    LaunchedEffect(monthlyCapKopecks) { capText = kopecksToText(monthlyCapKopecks) }
+    LaunchedEffect(monthlyCapKopecks) {
+        if (!capTextFocus.value) capText = kopecksToText(monthlyCapKopecks)
+    }
+    val pctTextFocus = remember { mutableStateOf(false) }
     var pctText by remember { mutableStateOf(capIncomePct.toString()) }
-    LaunchedEffect(capIncomePct) { pctText = capIncomePct.toString() }
+    LaunchedEffect(capIncomePct) {
+        if (!pctTextFocus.value) pctText = capIncomePct.toString()
+    }
     var showTemplates by remember { mutableStateOf(false) }
     val isWorking by viewModel.isWorking.collectAsStateWithLifecycle(false)
     val importPreview by viewModel.importPreview.collectAsStateWithLifecycle()
@@ -90,6 +101,8 @@ fun SettingsScreen(
 
     var showTimePicker by remember { mutableStateOf(false) }
     var showRestoreConfirm by remember { mutableStateOf(false) }
+    // v1.12.0: disconnect wipes tokens + the spreadsheet link — confirm first
+    var showDisconnectConfirm by remember { mutableStateOf(false) }
     var oauthExpanded by remember { mutableStateOf(clientId.isNotBlank()) }
 
     // SAF launchers
@@ -179,7 +192,7 @@ fun SettingsScreen(
                         style = MoneyTypography.bodyMedium
                     )
                     Text(
-                        L10n.s.setImportTotal("%.2f".format(preview.totalAmount)),
+                        L10n.s.setImportTotal("%.2f".format(preview.totalAmount), currency),
                         style = MoneyTypography.bodyMedium
                     )
                     Text(
@@ -196,6 +209,30 @@ fun SettingsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { viewModel.dismissImportPreview() }) {
+                    Text(L10n.s.cancel)
+                }
+            }
+        )
+    }
+
+    // v1.12.0: disconnect Google confirmation (destructive: wipes tokens)
+    if (showDisconnectConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDisconnectConfirm = false },
+            title = { Text(L10n.s.disconnectGoogleTitle) },
+            text = { Text(L10n.s.disconnectGoogleBody) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.disconnectGoogle()
+                        showDisconnectConfirm = false
+                    }
+                ) {
+                    Text(L10n.s.setDisconnect, color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDisconnectConfirm = false }) {
                     Text(L10n.s.cancel)
                 }
             }
@@ -274,6 +311,7 @@ fun SettingsScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = 48.dp)
                                 .clickable { oauthExpanded = !oauthExpanded },
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
@@ -296,7 +334,7 @@ fun SettingsScreen(
                             )
                         }
                         AnimatedVisibility(visible = oauthExpanded) {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 GoogleSetupGuide()
                                 SettingsTextField(
                                     label = L10n.s.setClientId,
@@ -352,8 +390,8 @@ fun SettingsScreen(
                                     FilledTonalButton(onClick = { viewModel.syncNow() }) {
                                         Text(L10n.s.setSyncNow, style = MoneyTypography.labelMedium)
                                     }
-                                    TextButton(onClick = { viewModel.disconnectGoogle() }) {
-                                        Text(L10n.s.setDisconnect, color = expenseTextColor(), style = MoneyTypography.labelMedium)
+                                    TextButton(onClick = { showDisconnectConfirm = true }) {
+                                        Text(L10n.s.setDisconnect, color = MaterialTheme.colorScheme.error, style = MoneyTypography.labelMedium)
                                     }
                                 }
                             }
@@ -368,6 +406,7 @@ fun SettingsScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                             .clickable { viewModel.toggleReminder(!reminderEnabled) },
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
@@ -387,6 +426,7 @@ fun SettingsScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                             .clickable { showTimePicker = true },
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
@@ -420,6 +460,7 @@ fun SettingsScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = 48.dp)
                                 .clickable { viewModel.setTheme(value) },
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
@@ -433,17 +474,20 @@ fun SettingsScreen(
                     }
 
                     // v1.9.0: in-app language switch (RU / EN), mirrors the
-                    // theme radios above
+                    // theme radios above. v1.12.0: a divider keeps it from
+                    // blending into the theme radios.
+                    HorizontalDivider(modifier = Modifier.padding(top = 4.dp))
                     Text(
                         L10n.s.setLanguage,
                         style = MoneyTypography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 8.dp)
+                        modifier = Modifier.padding(top = 4.dp)
                     )
                     listOf("ru" to L10n.s.langRu, "en" to L10n.s.langEn).forEach { (value, label) ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = 48.dp)
                                 .clickable { viewModel.setLanguage(value) },
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
@@ -463,12 +507,13 @@ fun SettingsScreen(
                 SettingsSection(title = L10n.s.setMonthlyBudget, icon = Icons.Rounded.AccountBalance) {
                     // (1) Fixed cap in ₽/month (blank = off)
                     SettingsTextField(
-                        label = L10n.s.setCapLimit,
+                        label = L10n.s.setCapLimit(currency),
                         value = capText,
                         onValueChange = {
                             capText = it
                             viewModel.setMonthlyCapText(it)
-                        }
+                        },
+                        onFocusChanged = { capTextFocus.value = it }
                     )
                     Text(
                         L10n.s.setCapLimitHint,
@@ -508,6 +553,11 @@ fun SettingsScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            // v1.12.0: material3's OutlinedTextField has no
+                            // onFocusChanged — observe focus via interactionSource
+                            val pctInteractionSource = remember { MutableInteractionSource() }
+                            val pctFocused by pctInteractionSource.collectIsFocusedAsState()
+                            LaunchedEffect(pctFocused) { pctTextFocus.value = pctFocused }
                             OutlinedTextField(
                                 value = pctText,
                                 onValueChange = {
@@ -518,7 +568,8 @@ fun SettingsScreen(
                                 modifier = Modifier.width(110.dp),
                                 singleLine = true,
                                 textStyle = MoneyTypography.labelLarge,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                interactionSource = pctInteractionSource
                             )
                         }
                     }
@@ -527,6 +578,7 @@ fun SettingsScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                             .clickable { showTemplates = !showTemplates },
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
@@ -541,7 +593,8 @@ fun SettingsScreen(
                             } else {
                                 Icons.Rounded.ExpandMore
                             },
-                            contentDescription = null,
+                            // v1.12.0: TalkBack needs to know the row expands
+                            contentDescription = L10n.s.setExpand,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -674,7 +727,7 @@ fun SettingsScreen(
                             L10n.s.setLastCrash,
                             style = MoneyTypography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
-                            color = expenseTextColor()
+                            color = MaterialTheme.colorScheme.error
                         )
                         Text(
                             lastCrash.lineSequence().take(12).joinToString("\n"),
@@ -708,7 +761,7 @@ private fun SettingsSection(
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),
         shape = MaterialTheme.shapes.large,
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
@@ -742,15 +795,22 @@ private fun SettingsSection(
 private fun SettingsTextField(
     label: String,
     value: String,
-    onValueChange: (String) -> Unit
+    onValueChange: (String) -> Unit,
+    onFocusChanged: (Boolean) -> Unit = {}
 ) {
+    // v1.12.0: material3's OutlinedTextField has no onFocusChanged —
+    // observe focus via interactionSource
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused by interactionSource.collectIsFocusedAsState()
+    LaunchedEffect(isFocused) { onFocusChanged(isFocused) }
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
         label = { Text(label) },
         modifier = Modifier.fillMaxWidth(),
         singleLine = true,
-        shape = RoundedCornerShape(12.dp)
+        shape = FieldShape,
+        interactionSource = interactionSource
     )
 }
 
@@ -768,7 +828,7 @@ private fun kopecksToText(kopecks: Long): String {
 @Composable
 private fun GoogleSetupGuide() {
     val context = LocalContext.current
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -836,6 +896,7 @@ private fun TemplateGroup(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = 48.dp)
                 .clickable { expanded = !expanded },
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
@@ -848,7 +909,8 @@ private fun TemplateGroup(
             )
             Icon(
                 imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                contentDescription = null,
+                // v1.12.0: TalkBack needs to know the row expands
+                contentDescription = L10n.s.setExpand,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp)
             )
@@ -856,7 +918,7 @@ private fun TemplateGroup(
         AnimatedVisibility(visible = expanded) {
             Column(
                 modifier = Modifier.padding(top = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 categories.forEach { category ->
                     TemplateRow(
@@ -882,7 +944,16 @@ private fun TemplateRow(
     onAmount: (String, BudgetType, String) -> Unit
 ) {
     var text by remember { mutableStateOf(kopecksToText(amountKopecks)) }
-    LaunchedEffect(amountKopecks) { text = kopecksToText(amountKopecks) }
+    // v1.12.0: don't clobber the text while typing (same fix as capText)
+    val focus = remember { mutableStateOf(false) }
+    // v1.12.0: material3's OutlinedTextField has no onFocusChanged —
+    // observe focus via interactionSource
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused by interactionSource.collectIsFocusedAsState()
+    LaunchedEffect(isFocused) { focus.value = isFocused }
+    LaunchedEffect(amountKopecks) {
+        if (!focus.value) text = kopecksToText(amountKopecks)
+    }
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -906,7 +977,8 @@ private fun TemplateRow(
             },
             modifier = Modifier.width(110.dp),
             singleLine = true,
-            textStyle = MoneyTypography.labelMedium
+            textStyle = MoneyTypography.labelMedium,
+            interactionSource = interactionSource
         )
     }
 }

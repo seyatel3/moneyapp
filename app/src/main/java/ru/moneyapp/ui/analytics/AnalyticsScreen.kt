@@ -8,11 +8,14 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AttachMoney
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.GridOn
 import androidx.compose.material.icons.rounded.Info
@@ -39,6 +42,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -52,6 +56,7 @@ import ru.moneyapp.ui.charts.CategoryDonutChart
 import ru.moneyapp.ui.charts.CumulativeSavingsChart
 import ru.moneyapp.ui.charts.MonthlyBarChart
 import ru.moneyapp.ui.dashboard.MonthlyChartData
+import ru.moneyapp.ui.theme.LocalCurrency
 import ru.moneyapp.ui.theme.MoneyTypography
 import ru.moneyapp.ui.theme.categoryIcon
 import ru.moneyapp.ui.theme.categoryTint
@@ -61,6 +66,7 @@ import ru.moneyapp.ui.theme.incomeColor
 import ru.moneyapp.ui.theme.incomeTextColor
 import ru.moneyapp.ui.theme.savingsColor
 import ru.moneyapp.ui.theme.savingsTextColor
+import ru.moneyapp.ui.theme.withCurrency
 import java.text.DecimalFormat
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -79,10 +85,15 @@ fun AnalyticsScreen(
     val savingsTrend by viewModel.savingsRateTrend.collectAsStateWithLifecycle(emptyList())
     // v1.11.0: the 10 extended analytics cards (mirror of the mini-app)
     val extended by viewModel.extendedAnalytics.collectAsStateWithLifecycle(null)
+    // v1.12.0: year switcher for the annual charts
+    val selectedYear by viewModel.selectedYear.collectAsStateWithLifecycle()
 
     val formatter = remember { DecimalFormat("#,###") }
     // v1.9.0: localized month names (follows the in-app language)
     val monthNames = L10n.s.monthsShort
+    // v1.12.0: read once in composable scope — the heatmap's semantics
+    // lambda is not composable, so withCurrency() can't be called inside it
+    val currency = LocalCurrency.current
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -91,6 +102,28 @@ fun AnalyticsScreen(
     ) {
         val activeMonths = monthlyData.filter {
             it.incomeKopecks != 0L || it.expensesKopecks != 0L || it.savingsKopecks != 0L
+        }
+
+        // v1.12.0: year switcher (bars, donut, top-5, rate trend, month table)
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = { viewModel.previousYear() }) {
+                    Icon(Icons.Rounded.ChevronLeft, contentDescription = L10n.s.anaPrevYear)
+                }
+                Text(
+                    text = selectedYear.toString(),
+                    style = MoneyTypography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 8.dp)
+                )
+                IconButton(onClick = { viewModel.nextYear() }) {
+                    Icon(Icons.Rounded.ChevronRight, contentDescription = L10n.s.anaNextYear)
+                }
+            }
         }
 
         // Monthly bar chart
@@ -158,7 +191,7 @@ fun AnalyticsScreen(
                     CategoryDonutChart(
                         segments = donutSegments,
                         centerTitle = L10n.s.anaTotal,
-                        centerValue = "${formatter.format(totalExpenses / 100.0)} ₽",
+                        centerValue = "${formatter.format(totalExpenses / 100.0)}".withCurrency(),
                         colors = { name -> categoryTint(name) }
                     )
                     Spacer(modifier = Modifier.height(16.dp))
@@ -186,7 +219,7 @@ fun AnalyticsScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "${formatter.format(value / 100.0)} ₽",
+                                text = "${formatter.format(value / 100.0)}".withCurrency(),
                                 style = MoneyTypography.amountSmall
                             )
                             Spacer(modifier = Modifier.width(8.dp))
@@ -240,7 +273,7 @@ fun AnalyticsScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "${formatter.format(cat.amountRubles)} ₽",
+                                    text = "${formatter.format(cat.amountRubles)}".withCurrency(),
                                     style = MoneyTypography.amountSmall,
                                     maxLines = 1,
                                     softWrap = false
@@ -300,7 +333,7 @@ fun AnalyticsScreen(
                         ) {
                             Text(monthNames[data.month], style = MoneyTypography.bodySmall, modifier = Modifier.width(40.dp))
                             Text(
-                                "${formatter.format(data.incomeRubles)} ₽",
+                                "${formatter.format(data.incomeRubles)}".withCurrency(),
                                 style = MoneyTypography.bodySmall,
                                 modifier = Modifier.weight(1f),
                                 color = incomeTextColor(),
@@ -309,7 +342,7 @@ fun AnalyticsScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                "${formatter.format(data.expensesRubles)} ₽",
+                                "${formatter.format(data.expensesRubles)}".withCurrency(),
                                 style = MoneyTypography.bodySmall,
                                 modifier = Modifier.weight(1f),
                                 color = expenseTextColor(),
@@ -318,7 +351,7 @@ fun AnalyticsScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                "${formatter.format(data.savingsRubles)} ₽",
+                                "${formatter.format(data.savingsRubles)}".withCurrency(),
                                 style = MoneyTypography.bodySmall,
                                 modifier = Modifier.weight(1f),
                                 color = savingsTextColor(),
@@ -473,7 +506,7 @@ fun AnalyticsScreen(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "${formatter.format(row.avgKopecks / 100.0)} ₽",
+                                    text = "${formatter.format(row.avgKopecks / 100.0)}".withCurrency(),
                                     style = MoneyTypography.amountSmall,
                                     maxLines = 1,
                                     softWrap = false
@@ -509,7 +542,7 @@ fun AnalyticsScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "${formatter.format(cat.amountKopecks / 100.0)} ₽",
+                                    text = "${formatter.format(cat.amountKopecks / 100.0)}".withCurrency(),
                                     style = MoneyTypography.bodySmall,
                                     maxLines = 1,
                                     softWrap = false
@@ -538,7 +571,7 @@ fun AnalyticsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
-                                "${formatter.format(c.baseKopecks / 100.0)} ₽",
+                                "${formatter.format(c.baseKopecks / 100.0)}".withCurrency(),
                                 style = MoneyTypography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
@@ -552,7 +585,7 @@ fun AnalyticsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
-                                "${formatter.format(c.avgMonthlyExpenseKopecks / 100.0)} ₽",
+                                "${formatter.format(c.avgMonthlyExpenseKopecks / 100.0)}".withCurrency(),
                                 style = MoneyTypography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = expenseTextColor(),
@@ -625,14 +658,17 @@ fun AnalyticsScreen(
                                 )
                             }
                             Spacer(modifier = Modifier.height(10.dp))
-                            BoxWithConstraints(
+                            // v1.12.0: plain Box — the plan marker sits at the
+                            // end of a fillMaxWidth(expectedPct) wrapper, so
+                            // BoxWithConstraints is not needed
+                            Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(12.dp)
+                                    .height(18.dp)
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .align(Alignment.CenterStart)
+                                        .align(Alignment.Center)
                                         .fillMaxWidth()
                                         .height(12.dp)
                                         .clip(RoundedCornerShape(6.dp))
@@ -642,7 +678,7 @@ fun AnalyticsScreen(
                                 )
                                 Box(
                                     modifier = Modifier
-                                        .align(Alignment.CenterStart)
+                                        .align(Alignment.Center)
                                         .fillMaxWidth(p.spentPct.coerceIn(0.0, 1.0).toFloat())
                                         .height(12.dp)
                                         .clip(RoundedCornerShape(6.dp))
@@ -651,11 +687,17 @@ fun AnalyticsScreen(
                                 Box(
                                     modifier = Modifier
                                         .align(Alignment.CenterStart)
-                                        .offset(x = maxWidth * p.expectedPct.coerceIn(0.0, 1.0).toFloat() - 1.dp)
-                                        .width(2.dp)
+                                        .fillMaxWidth(p.expectedPct.coerceIn(0.0, 1.0).toFloat())
                                         .height(18.dp)
-                                        .background(MaterialTheme.colorScheme.onSurface)
-                                )
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.CenterEnd)
+                                            .width(2.dp)
+                                            .fillMaxHeight()
+                                            .background(MaterialTheme.colorScheme.onSurface)
+                                    )
+                                }
                             }
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
@@ -672,7 +714,7 @@ fun AnalyticsScreen(
                             ) {
                                 PaceKpi(
                                     L10n.s.anaPaceSpent,
-                                    "${formatter.format(p.spentKopecks / 100.0)} ₽",
+                                    "${formatter.format(p.spentKopecks / 100.0)}".withCurrency(),
                                     expenseTextColor(),
                                     Modifier.weight(1f)
                                 )
@@ -680,14 +722,14 @@ fun AnalyticsScreen(
                                     L10n.s.anaPacePlanToday,
                                     p.capKopecks?.let {
                                         val planKopecks = Math.round(it * p.expectedPct).toLong()
-                                        "${formatter.format(planKopecks / 100.0)} ₽"
+                                        "${formatter.format(planKopecks / 100.0)}".withCurrency()
                                     } ?: "—",
                                     MaterialTheme.colorScheme.onSurface,
                                     Modifier.weight(1f)
                                 )
                                 PaceKpi(
                                     L10n.s.anaPaceLimit,
-                                    p.capKopecks?.let { "${formatter.format(it / 100.0)} ₽" } ?: "—",
+                                    p.capKopecks?.let { "${formatter.format(it / 100.0)}".withCurrency() } ?: "—",
                                     MaterialTheme.colorScheme.onSurface,
                                     Modifier.weight(1f)
                                 )
@@ -737,7 +779,7 @@ fun AnalyticsScreen(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "${formatter.format(b.amountKopecks / 100.0)} ₽",
+                                    text = "${formatter.format(b.amountKopecks / 100.0)}".withCurrency(),
                                     style = MoneyTypography.bodySmall,
                                     color = expenseTextColor(),
                                     maxLines = 1,
@@ -827,7 +869,7 @@ fun AnalyticsScreen(
                                 }
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "${formatter.format(row.amountKopecks / 100.0)} ₽",
+                                    text = "${formatter.format(row.amountKopecks / 100.0)}".withCurrency(),
                                     style = MoneyTypography.labelMedium,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
@@ -837,7 +879,7 @@ fun AnalyticsScreen(
                         }
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = L10n.s.anaWeekdayTotal("${formatter.format(total / 100.0)} ₽"),
+                            text = L10n.s.anaWeekdayTotal("${formatter.format(total / 100.0)}".withCurrency()),
                             style = MoneyTypography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -970,11 +1012,23 @@ fun AnalyticsScreen(
                                             }
                                         }
                                         val isSel = inRange && selected == d
+                                        // v1.12.0: 15dp cells are too small to rely on
+                                        // visually — TalkBack gets an explicit
+                                        // "day: amount" label for every day
                                         Box(
                                             modifier = Modifier
                                                 .width(15.dp)
                                                 .height(15.dp)
                                                 .clip(RoundedCornerShape(3.dp))
+                                                .semantics {
+                                                    if (inRange) {
+                                                        contentDescription = L10n.s.anaHeatCell(
+                                                            "${d.dayOfMonth.toString().padStart(2, '0')}.${d.monthValue.toString().padStart(2, '0')}",
+                                                            if (v > 0L) "${formatter.format(v / 100.0)} $currency"
+                                                            else L10n.s.anaHeatNoSpend
+                                                        )
+                                                    }
+                                                }
                                                 .then(
                                                     if (inRange) {
                                                         Modifier.clickable {
@@ -1015,7 +1069,7 @@ fun AnalyticsScreen(
                             Text(
                                 text = "${sel.dayOfMonth} ${L10n.monthFull(sel.monthValue)} ${sel.year} · " +
                                     (if (sv != null && sv > 0L) {
-                                        "${formatter.format(sv / 100.0)} ₽"
+                                        "${formatter.format(sv / 100.0)}".withCurrency()
                                     } else L10n.s.anaHeatNoSpend),
                                 style = MoneyTypography.labelMedium,
                                 fontWeight = FontWeight.SemiBold
@@ -1055,7 +1109,7 @@ fun AnalyticsScreen(
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = L10n.s.anaCalendarMax("${formatter.format(cal.maxKopecks / 100.0)} ₽"),
+                            text = L10n.s.anaCalendarMax("${formatter.format(cal.maxKopecks / 100.0)}".withCurrency()),
                             style = MoneyTypography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1080,7 +1134,7 @@ private fun AnalyticsCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),
         shape = MaterialTheme.shapes.large,
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
@@ -1108,9 +1162,10 @@ private fun AnalyticsCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 if (explanation != null) {
+                    // v1.12.0: 48dp touch target (was 28dp)
                     IconButton(
                         onClick = { showInfo = true },
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier.size(48.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Info,
@@ -1169,7 +1224,7 @@ private fun AverageKpi(
     ) {
         Text(label, style = MoneyTypography.labelSmall, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(
-            "${formatter.format(valueRubles)} ₽",
+            "${formatter.format(valueRubles)}".withCurrency(),
             style = MoneyTypography.titleMedium,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
@@ -1297,7 +1352,17 @@ private fun BalanceCurveChart(points: List<BalanceCurvePoint>) {
     val hi = maxOf(maxV, 0L)
     val span = (hi - lo).coerceAtLeast(1L)
     val lineColor = incomeColor()
-    Canvas(modifier = Modifier.fillMaxWidth().height(180.dp)) {
+    // v1.12.0: color-scheme token instead of raw Color(0x6696969E)
+    val zeroLineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+    Canvas(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(180.dp)
+            .semantics {
+                // v1.12.0: the Canvas is invisible to TalkBack otherwise
+                contentDescription = L10n.s.anaCurveA11y
+            }
+    ) {
         val padTop = 10f
         val padBottom = 10f
         val n = points.size
@@ -1307,7 +1372,7 @@ private fun BalanceCurveChart(points: List<BalanceCurvePoint>) {
                 (1f - ((v - lo).toFloat() / span.toFloat()))
         if (lo < 0L) {
             drawLine(
-                color = Color(0x6696969E),
+                color = zeroLineColor,
                 start = Offset(0f, y(0L)),
                 end = Offset(size.width, y(0L)),
                 strokeWidth = 1f

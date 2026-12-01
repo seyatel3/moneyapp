@@ -89,6 +89,7 @@ class Strings {
     var navAnalytics: String = "Анализ"
     var navSettings: String = "Настройки"
     var navCategories: String = "Категории"
+    var back: String = "Назад"
     // --- day headers ---
     var today: String = "Сегодня"
     var yesterday: String = "Вчера"
@@ -104,8 +105,8 @@ class Strings {
     var dashNoExpensesTitle: String = "Нет расходов за этот месяц"
     var dashNoExpensesHint: String = "Добавьте операции — здесь появится структура затрат"
     var dashMonthlyLimit: String = "Лимит на месяц"
-    var dashLeft: (String, String) -> String = { left, pct -> "Осталось $left ₽ • $pct%" }
-    var dashOver: (String, String) -> String = { over, pct -> "Превышение $over ₽ • $pct%" }
+    var dashLeft: (String, String, String) -> String = { left, pct, cur -> "Осталось $left $cur • $pct%" }
+    var dashOver: (String, String, String) -> String = { over, pct, cur -> "Превышение $over $cur • $pct%" }
     var prevMonth: String = "Предыдущий месяц"
     var nextMonth: String = "Следующий месяц"
     var prevYear: String = "Предыдущий год"
@@ -127,7 +128,7 @@ class Strings {
     var txDeleteTitle: String = "Удалить транзакцию?"
     var txNewTitle: String = "Новая транзакция"
     var txEditTitle: String = "Изменить транзакцию"
-    var txAmount: String = "Сумма (₽)"
+    var txAmount: (String) -> String = { "Сумма ($it)" }
     var txCategory: String = "Категория"
     var txNoCategoriesHint: String = "Категорий этого типа пока нет — добавьте первую кнопкой «+»"
     var txDescription: String = "Описание"
@@ -150,6 +151,9 @@ class Strings {
     var catName: String = "Название"
     var catIcon: String = "Иконка"
     var catIconAuto: String = "Автомат"
+    // v1.12.0: TalkBack labels for the icon picker tiles
+    var catIconOption: (String) -> String = { "Иконка: $it" }
+    var catIconSelected: String = "выбрана"
     var catMove: String = "Переместить"
     var catWillBeAddedTo: (String) -> String = { "Будет добавлена к типу «$it»" }
     var catDuplicate: String = "Категория с таким названием уже есть"
@@ -188,7 +192,7 @@ class Strings {
     var langEn: String = "English"
     // --- settings: budget ---
     var setMonthlyBudget: String = "Бюджет на месяц"
-    var setCapLimit: String = "Лимит (₽/мес)"
+    var setCapLimit: (String) -> String = { "Лимит ($it/мес)" }
     var setCapLimitHint: String = "Пусто — общий лимит выключен"
     var setCapLinkIncome: String = "Связать с доходом"
     var setCapIncomePct: String = "Доля дохода, %"
@@ -213,7 +217,7 @@ class Strings {
     var setImportFound: (Int) -> String = { "Найдено транзакций: $it" }
     var setImportPeriod: (String) -> String = { "Период: $it" }
     var setImportCounts: (Int, Int, Int, Int) -> String = { a, b, c, d -> "Доходы: $a • Расходы: $b • Отложено: $c • Из накоплений: $d" }
-    var setImportTotal: (String) -> String = { "Итого: $it ₽" }
+    var setImportTotal: (String, String) -> String = { amt, cur -> "Итого: $amt $cur" }
     var setImportDupes: String = "Дубликаты (дата + тип + категория + описание + сумма) будут пропущены"
     var setRestoreTitle: String = "Восстановление из резервной копии"
     var setRestoreText: String = "Копия объединится с текущими данными: новые записи будут добавлены, существующие — обновлены, если в копии они новее. Ничего не удаляется."
@@ -249,24 +253,31 @@ class Strings {
     var budOnTrack: String = "В норме"
     var budCloseToLimit: String = "Близко к лимиту"
     var budLimitExceeded: String = "Лимит превышен"
-    var budLeft: (String) -> String = { "Осталось $it ₽" }
-    var budOver: (String) -> String = { "Превышение $it ₽" }
+    var budLeft: (String, String) -> String = { amt, cur -> "Осталось $amt $cur" }
+    var budOver: (String, String) -> String = { amt, cur -> "Превышение $amt $cur" }
     var budAwaitingIncome: String = "Ждём доходы"
     var budAwaitingIncomeText: (Int) -> String = { "Лимит = $it% дохода за месяц. Он появится автоматически, как только за этот месяц будут записаны доходы." }
     // v1.10.0: no income for the month → the cap uses the median of the year's
     // monthly incomes instead of waiting forever
     var budMedianIncome: String = "Нет дохода за месяц"
-    var budMedianIncomeText: (Int, String) -> String = { pct, median -> "Доходы за этот месяц ещё не записаны. Лимит = $pct% от медианного дохода за год ($median ₽)." }
-    var budSpentThisMonth: (String) -> String = { "Расходовано за месяц: $it ₽" }
-    var budDifference: (String) -> String = { "Разница: $it ₽" }
+    var budMedianIncomeText: (Int, String, String) -> String = { pct, median, cur -> "Доходы за этот месяц ещё не записаны. Лимит = $pct% от медианного дохода за год ($median $cur)." }
+    var budSpentThisMonth: (String, String) -> String = { amt, cur -> "Расходовано за месяц: $amt $cur" }
+    var budDifference: (String, String) -> String = { amt, cur -> "Разница: $amt $cur" }
     // v1.11.5: budget plan dialog (parity with the mini-app)
     var budAddPlan: String = "Добавить план"
     var budNewPlan: String = "Новый план"
     var budEditPlan: String = "Изменить план"
-    var budPlanAmount: String = "План (₽)"
+    var budPlanAmount: (String) -> String = { "План ($it)" }
     var budCategory: String = "Категория"
     var budPlanSaved: String = "План сохранён"
     var budPlanDeleted: String = "План удалён"
+    var budDeletePlanTitle: String = "Удалить план?"
+    var deleteConfirmText: String = "Точно удалить?"
+    var goalDeleteTitle: String = "Удалить цель?"
+    var invalidAmount: String = "Некорректная сумма"
+    var goalDeleteBody: (String) -> String = { "«$it» будет удалена вместе со всеми взносами." }
+    var disconnectGoogleTitle: String = "Отключить Google?"
+    var disconnectGoogleBody: String = "Будут удалены токены доступа и ссылка на таблицу. Данные в таблице Google останутся."
     var budPlanFromTemplate: String = "План из шаблона по категориям. Сохранение задаст план только на этот месяц; сам шаблон (в Настройках) не изменится."
     var budPlanFromPrev: String = "План скопирован из прошлого месяца. Сохранение задаст план только на этот месяц."
     // --- analytics ---
@@ -278,6 +289,13 @@ class Strings {
     var anaTop5: String = "Топ-5 расходов"
     var anaMonthly: String = "Помесячная аналитика"
     var anaNoDataCompare: String = "Нет данных для сравнения"
+    var anaPrevYear: String = "Предыдущий год"
+    var anaNextYear: String = "Следующий год"
+    var anaHeatCell: (String, String) -> String = { day, amount -> "День $day: $amount" }
+    var anaBarsA11y: String = "Столбчатая диаграмма: доходы и расходы по месяцам"
+    var anaCumA11y: String = "Линейный график: накопленные сбережения по месяцам"
+    var anaDonutA11y: (String) -> String = { "Круговая диаграмма: расходы по категориям. Итого: $it" }
+    var anaCurveA11y: String = "Линейный график: ежедневный баланс в текущем месяце"
     var anaMonth: String = "Месяц"
     var anaIncome: String = "Доход"
     var anaExpense: String = "Расход"
@@ -343,20 +361,20 @@ class Strings {
     var goalEmptyHint: String = "Создайте первую цель для накоплений"
     var goalCreateBtn: String = "Создать цель"
     var goalDone: (String) -> String = { "$it% выполнено" }
-    var goalRemaining: (String) -> String = { "Осталось: $it ₽" }
+    var goalRemaining: (String, String) -> String = { amt, cur -> "Осталось: $amt $cur" }
     var goalDeadline: (String) -> String = { "Срок: $it" }
-    var goalRecommended: (String) -> String = { "Рекомендуемый мес. взнос: $it ₽" }
+    var goalRecommended: (String, String) -> String = { amt, cur -> "Рекомендуемый мес. взнос: $amt $cur" }
     var goalContribute: String = "Внести"
     var goalDeleteCd: String = "Удалить цель"
     var goalNewTitle: String = "Новая цель"
     var goalEditTitle: String = "Изменить цель"
     var goalName: String = "Название"
     var goalDescription: String = "Описание"
-    var goalTarget: String = "Целевая сумма (₽)"
-    var goalDeadlineField: String = "Срок (ГГГГ-ММ-ДД)"
+    var goalTarget: (String) -> String = { "Целевая сумма ($it)" }
+    var goalDeadlineField: String = "Срок"
     var goalContributionTitle: (String) -> String = { "Взнос в $it" }
-    var goalSaved: (String) -> String = { "Накоплено: $it ₽" }
-    var goalContributionAmount: String = "Сумма взноса (₽)"
+    var goalSaved: (String, String) -> String = { amt, cur -> "Накоплено: $amt $cur" }
+    var goalContributionAmount: (String) -> String = { "Сумма взноса ($it)" }
     var goalContributionDesc: String = "Взнос в цель"
     var goalContributionNote: (String) -> String = { "Цель: $it" }
     // --- notifications ---
@@ -427,6 +445,7 @@ val EnStrings: Strings = Strings().apply {
     navAnalytics = "Analytics"
     navSettings = "Settings"
     navCategories = "Categories"
+    back = "Back"
     // --- day headers ---
     today = "Today"
     yesterday = "Yesterday"
@@ -442,8 +461,8 @@ val EnStrings: Strings = Strings().apply {
     dashNoExpensesTitle = "No expenses this month"
     dashNoExpensesHint = "Add transactions — the spending structure will appear here"
     dashMonthlyLimit = "Monthly limit"
-    dashLeft = { left, pct -> "$left left • $pct%" }
-    dashOver = { over, pct -> "Over by $over • $pct%" }
+    dashLeft = { left, pct, cur -> "$cur $left left • $pct%" }
+    dashOver = { over, pct, cur -> "Over by $cur $over • $pct%" }
     prevMonth = "Previous month"
     nextMonth = "Next month"
     prevYear = "Previous year"
@@ -463,7 +482,7 @@ val EnStrings: Strings = Strings().apply {
     txDeleteTitle = "Delete transaction?"
     txNewTitle = "New transaction"
     txEditTitle = "Edit transaction"
-    txAmount = "Amount (₽)"
+    txAmount = { "Amount ($it)" }
     txCategory = "Category"
     txNoCategoriesHint = "No categories of this type yet — add the first one with the “+” button"
     txDescription = "Description"
@@ -485,6 +504,8 @@ val EnStrings: Strings = Strings().apply {
     catName = "Name"
     catIcon = "Icon"
     catIconAuto = "Auto"
+    catIconOption = { "Icon: $it" }
+    catIconSelected = "selected"
     catMove = "Move"
     catWillBeAddedTo = { "Will be added to the “$it” type" }
     catDuplicate = "A category with this name already exists"
@@ -523,7 +544,7 @@ val EnStrings: Strings = Strings().apply {
     langEn = "English"
     // --- settings: budget ---
     setMonthlyBudget = "Monthly budget"
-    setCapLimit = "Limit (₽/month)"
+    setCapLimit = { "Limit ($it/month)" }
     setCapLimitHint = "Blank — the total limit is off"
     setCapLinkIncome = "Link to income"
     setCapIncomePct = "Income share, %"
@@ -548,7 +569,7 @@ val EnStrings: Strings = Strings().apply {
     setImportFound = { "Transactions found: $it" }
     setImportPeriod = { "Period: $it" }
     setImportCounts = { a, b, c, d -> "Income: $a • Expenses: $b • Saved: $c • From savings: $d" }
-    setImportTotal = { "Total: $it ₽" }
+    setImportTotal = { amt, cur -> "Total: $cur $amt" }
     setImportDupes = "Duplicates (date + type + category + description + amount) will be skipped"
     setRestoreTitle = "Restore from backup"
     setRestoreText = "The backup will be merged with current data: new records are added, existing ones updated if newer in the backup. Nothing is deleted."
@@ -584,22 +605,29 @@ val EnStrings: Strings = Strings().apply {
     budOnTrack = "On track"
     budCloseToLimit = "Close to the limit"
     budLimitExceeded = "Limit exceeded"
-    budLeft = { "$it left" }
-    budOver = { "Over by $it" }
+    budLeft = { amt, cur -> "$cur $amt left" }
+    budOver = { amt, cur -> "Over by $cur $amt" }
     budAwaitingIncome = "Awaiting income"
     budAwaitingIncomeText = { "Limit = $it% of monthly income. It will appear automatically as soon as income is recorded for this month." }
     budMedianIncome = "No income this month"
-    budMedianIncomeText = { pct, median -> "No income recorded for this month yet. Limit = $pct% of the yearly median income ($median ₽)." }
-    budSpentThisMonth = { "Spent this month: $it" }
-    budDifference = { "Difference: $it" }
+    budMedianIncomeText = { pct, median, cur -> "No income recorded for this month yet. Limit = $pct% of the yearly median income ($median $cur)." }
+    budSpentThisMonth = { amt, cur -> "Spent this month: $cur $amt" }
+    budDifference = { amt, cur -> "Difference: $cur $amt" }
     // v1.11.5: budget plan dialog (parity with the mini-app)
     budAddPlan = "Add plan"
     budNewPlan = "New plan"
     budEditPlan = "Edit plan"
-    budPlanAmount = "Plan (₽)"
+    budPlanAmount = { "Plan ($it)" }
     budCategory = "Category"
     budPlanSaved = "Plan saved"
     budPlanDeleted = "Plan deleted"
+    budDeletePlanTitle = "Delete plan?"
+    deleteConfirmText = "Really delete?"
+    goalDeleteTitle = "Delete goal?"
+    invalidAmount = "Invalid amount"
+    goalDeleteBody = { "“$it” will be deleted together with all its contributions." }
+    disconnectGoogleTitle = "Disconnect Google?"
+    disconnectGoogleBody = "Access tokens and the spreadsheet link will be removed. The Google Spreadsheet itself stays intact."
     budPlanFromTemplate = "Plan from the category template. Saving applies to this month only; the template (in Settings) is unchanged."
     budPlanFromPrev = "Plan copied from the previous month. Saving applies to this month only."
     // --- analytics ---
@@ -611,6 +639,13 @@ val EnStrings: Strings = Strings().apply {
     anaTop5 = "Top-5 expenses"
     anaMonthly = "Monthly analytics"
     anaNoDataCompare = "No data to compare"
+    anaPrevYear = "Previous year"
+    anaNextYear = "Next year"
+    anaHeatCell = { day, amount -> "Day $day: $amount" }
+    anaBarsA11y = "Bar chart: monthly income and expenses"
+    anaCumA11y = "Line chart: cumulative savings by month"
+    anaDonutA11y = { "Donut chart: expenses by category. Total: $it" }
+    anaCurveA11y = "Line chart: daily balance of the current month"
     anaMonth = "Month"
     anaIncome = "Income"
     anaExpense = "Expense"
@@ -676,20 +711,20 @@ val EnStrings: Strings = Strings().apply {
     goalEmptyHint = "Create your first savings goal"
     goalCreateBtn = "Create goal"
     goalDone = { "$it% done" }
-    goalRemaining = { "Remaining: $it" }
+    goalRemaining = { amt, cur -> "Remaining: $cur $amt" }
     goalDeadline = { "Deadline: $it" }
-    goalRecommended = { "Recommended monthly: $it" }
+    goalRecommended = { amt, cur -> "Recommended monthly: $cur $amt" }
     goalContribute = "Contribute"
     goalDeleteCd = "Delete goal"
     goalNewTitle = "New goal"
     goalEditTitle = "Edit goal"
     goalName = "Name"
     goalDescription = "Description"
-    goalTarget = "Target amount (₽)"
-    goalDeadlineField = "Deadline (YYYY-MM-DD)"
+    goalTarget = { "Target amount ($it)" }
+    goalDeadlineField = "Deadline"
     goalContributionTitle = { "Contribution to $it" }
-    goalSaved = { "Saved: $it" }
-    goalContributionAmount = "Contribution amount (₽)"
+    goalSaved = { amt, cur -> "Saved: $cur $amt" }
+    goalContributionAmount = { "Contribution amount ($it)" }
     goalContributionDesc = "Contribution to goal"
     goalContributionNote = { "Goal: $it" }
     // --- notifications ---

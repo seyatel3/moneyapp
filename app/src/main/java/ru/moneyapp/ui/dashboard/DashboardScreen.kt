@@ -63,6 +63,8 @@ import ru.moneyapp.ui.theme.incomeColor
 import ru.moneyapp.ui.theme.savingsColor
 import ru.moneyapp.ui.theme.typeIcon
 import ru.moneyapp.ui.theme.warningColor
+import ru.moneyapp.ui.theme.LocalCurrency
+import ru.moneyapp.ui.theme.withCurrency
 import java.text.DecimalFormat
 import java.time.LocalDate
 import java.util.Locale
@@ -146,7 +148,7 @@ fun DashboardScreen(
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                     ),
                     elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                 ) {
@@ -205,7 +207,7 @@ fun DashboardScreen(
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                     ),
                     elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                 ) {
@@ -352,7 +354,7 @@ private fun KpiSection(kpis: DashboardKPIs) {
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "${formatter.format(kpis.balanceRubles)} ₽",
+                    text = "${formatter.format(kpis.balanceRubles)}".withCurrency(),
                     style = MoneyTypography.balanceHero,
                     color = balanceCardTextColor(),
                     maxLines = 1,
@@ -373,7 +375,7 @@ private fun KpiSection(kpis: DashboardKPIs) {
                 KpiCard(
                     icon = typeIcon(TransactionType.INCOME),
                     title = L10n.s.dashIncome,
-                    value = "${formatter.format(kpis.totalIncomeRubles)} ₽",
+                    value = "${formatter.format(kpis.totalIncomeRubles)}".withCurrency(),
                     accent = incomeColor()
                 )
                 KpiCard(
@@ -390,13 +392,13 @@ private fun KpiSection(kpis: DashboardKPIs) {
                 KpiCard(
                     icon = typeIcon(TransactionType.EXPENSE),
                     title = L10n.s.dashExpenses,
-                    value = "${formatter.format(kpis.totalExpensesRubles)} ₽",
+                    value = "${formatter.format(kpis.totalExpensesRubles)}".withCurrency(),
                     accent = expenseColor()
                 )
                 KpiCard(
                     icon = typeIcon(TransactionType.SAVINGS),
                     title = L10n.s.dashSavings,
-                    value = "${formatter.format(kpis.totalSavingsRubles)} ₽",
+                    value = "${formatter.format(kpis.totalSavingsRubles)}".withCurrency(),
                     accent = savingsColor()
                 )
             }
@@ -415,11 +417,12 @@ private fun CapCard(
         BudgetCapStatus.CLOSE -> warningColor()
         BudgetCapStatus.OVER -> expenseColor()
     }
+    val currency = LocalCurrency.current
 
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
@@ -440,7 +443,7 @@ private fun CapCard(
                     maxLines = 1
                 )
                 Text(
-                    text = "${formatter.format(cap.spentRubles)} / ${formatter.format(cap.capRubles)} ₽",
+                    text = "${formatter.format(cap.spentRubles)} / ${formatter.format(cap.capRubles)}".withCurrency(),
                     style = MoneyTypography.amountSmall,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
@@ -462,12 +465,14 @@ private fun CapCard(
                 text = if (cap.remainingKopecks >= 0) {
                     L10n.s.dashLeft(
                         formatter.format(cap.remainingKopecks / 100.0),
-                        String.format("%.0f", cap.percentage * 100)
+                        String.format("%.0f", cap.percentage * 100),
+                        currency
                     )
                 } else {
                     L10n.s.dashOver(
                         formatter.format((-cap.remainingKopecks) / 100.0),
-                        String.format("%.0f", cap.percentage * 100)
+                        String.format("%.0f", cap.percentage * 100),
+                        currency
                     )
                 },
                 style = MoneyTypography.labelSmall,
@@ -490,7 +495,7 @@ private fun KpiCard(icon: ImageVector, title: String, value: String, accent: Col
             .fillMaxWidth()
             .height(76.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
@@ -552,7 +557,7 @@ private fun MonthSummaryValue(
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-            text = "${formatter.format(kopecks / 100.0)} ₽",
+            text = "${formatter.format(kopecks / 100.0)}".withCurrency(),
             style = MoneyTypography.amountMedium,
             maxLines = 1,
             softWrap = false,
@@ -603,7 +608,7 @@ private fun CategoryBreakdownList(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${formatter.format(cat.amountRubles)} ₽",
+                    text = "${formatter.format(cat.amountRubles)}".withCurrency(),
                     style = MoneyTypography.amountSmall,
                     maxLines = 1,
                     softWrap = false
