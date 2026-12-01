@@ -98,6 +98,20 @@ class AnalyticsViewModel @Inject constructor(
             }
         }
 
+    // v1.12.1: donut center «Итого» — the SAME source as the donut slices.
+    // getExpensesByCategory counts EXPENSE + SAVINGS_SPEND (parity with the
+    // mini-app's expensesTotalKopecks); the monthly breakdown's expenses
+    // column is EXPENSE-only, so it under-counts whenever the piggy is used
+    // and the folded «rest» sector came out wrong.
+    val expensesTotalKopecks: Flow<Long> =
+        _selectedYear.flatMapLatest { year ->
+            flow {
+                val start = LocalDate.of(year, 1, 1).toEpochDay()
+                val end = LocalDate.of(year, 12, 31).toEpochDay() + 1
+                emit(transactionRepository.getExpensesByCategory(start, end).sumOf { it.total })
+            }
+        }
+
     // Savings rate trend (12 months)
     val savingsRateTrend: Flow<List<SavingsRateTrend>> =
         _selectedYear.flatMapLatest { year ->

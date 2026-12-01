@@ -82,6 +82,9 @@ fun AnalyticsScreen(
 ) {
     val monthlyData by viewModel.monthlyComparison.collectAsStateWithLifecycle(emptyList())
     val topCategories by viewModel.topExpenseCategories.collectAsStateWithLifecycle(emptyList())
+    // v1.12.1: donut center total — EXPENSE + SAVINGS_SPEND, the same source
+    // as the slices (parity with the mini-app's expensesTotalKopecks)
+    val expensesTotal by viewModel.expensesTotalKopecks.collectAsStateWithLifecycle(0L)
     val savingsTrend by viewModel.savingsRateTrend.collectAsStateWithLifecycle(emptyList())
     // v1.11.0: the 10 extended analytics cards (mirror of the mini-app)
     val extended by viewModel.extendedAnalytics.collectAsStateWithLifecycle(null)
@@ -169,14 +172,19 @@ fun AnalyticsScreen(
         // Donut by category
         item {
             AnalyticsCard(title = L10n.s.dashExpensesByCategory, icon = Icons.Rounded.PieChart, explanation = L10n.s.anaExDonut) {
-                val totalExpenses = monthlyData.sumOf { it.expensesKopecks }
+                // v1.12.1: same source as the slices (EXPENSE + SAVINGS_SPEND),
+                // so the slices always sum to the center «Итого». The monthly
+                // breakdown total (EXPENSE-only) under-counted whenever the
+                // piggy bank was used and distorted the rest sector.
+                val totalExpenses = expensesTotal
                 val donutSegments = buildList {
                     topCategories.forEach { add(Pair(it.category, it.amountKopecks)) }
                     val rest = totalExpenses - topCategories.sumOf { it.amountKopecks }
                     if (rest > 0) {
-                        // v1.10.0: #9 — if a segment already carries the rest's
-                        // label (a real «Прочее» category), fold the rest into
-                        // it instead of showing a second «Прочее» slice.
+                        // v1.12.1: the rest sector is «Остальное», not «Прочее» —
+                        // a real «Прочее» category keeps its true value, equal
+                        // to the Топ-5 card's. Fold only if the user literally
+                        // named a top-5 category after the rest's label.
                         val idx = indexOfFirst { it.first == L10n.s.anaOther }
                         if (idx >= 0) {
                             this[idx] = Pair(L10n.s.anaOther, this[idx].second + rest)
