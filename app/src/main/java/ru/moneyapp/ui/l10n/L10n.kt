@@ -345,7 +345,7 @@ class Strings {
     var anaInfo: String = "Пояснение"
     // v1.11.2: card explanations (what it shows + how it is calculated)
     var anaExBars: String = "Столбцы — доход и расход по каждому месяцу выбранного года. Зелёный — поступления, красный — траты. Копилка (сбережения) в доход не входит, это отдельный тип операции."
-    var anaExCum: String = "Накопительный итог: сколько сейчас в копилке с начала года. Линия растёт на сумму вложений в каждый месяц и падает на траты из накоплений (снятия)."
+    var anaExCum: String = "Накопительный итог: сколько всего в копилке, включая накопленное в предыдущие годы. Январь стартует с суммой, накопленной до начала года, а не с нуля; линия растёт на вложения в каждый месяц и падает на траты из накоплений (снятия)."
     var anaExDonut: String = "Распределение расходов по категориям за текущий год. Размер сектора пропорционален сумме трат в категории. Показаны 5 крупнейших, остальное — сектор «Прочее»."
     var anaExTop5: String = "5 категорий с самыми большими тратами за текущий год. Сумма — все расходы этой категории с января по декабрь, отсортировано по убыванию. «Прочее» включает и все категории вне топ-5 — та же сумма, что и сектор «Прочее» в бублике."
     var anaExMTable: String = "Помесячные итоги: доход, расход и сбережения за каждый месяц года. Показаны только месяцы, где была хотя бы одна операция."
@@ -695,7 +695,7 @@ val EnStrings: Strings = Strings().apply {
     anaInfo = "Explanation"
     // v1.11.2: card explanations (what it shows + how it is calculated)
     anaExBars = "Bars are income and expenses for each month of the selected year. Green — money in, red — spending. The piggy bank (savings) is not part of income — it is a separate transaction type."
-    anaExCum = "Cumulative total: how much is in the piggy bank since the start of the year. The line grows by each month's contribution and drops by spending from savings (withdrawals)."
+    anaExCum = "Cumulative total: the full piggy balance, including everything saved in previous years. January starts from the amount accumulated before the year, not from zero; the line grows by each month's contribution and drops by spending from savings (withdrawals)."
     anaExDonut = "Expense distribution by category for the current year. Sector size is proportional to the amount spent in the category. The 5 largest are shown, the rest is the \"Other\" sector."
     anaExTop5 = "The 5 categories with the largest spending for the current year. The amount is all spending in that category from January to December, sorted descending. \"Other\" also includes every category outside the top-5 — the same number as the donut's \"Other\" sector."
     anaExMTable = "Monthly totals: income, expenses and savings for each month of the year. Only months with at least one operation are shown."

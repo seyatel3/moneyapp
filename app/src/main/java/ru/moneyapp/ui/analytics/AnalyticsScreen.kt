@@ -87,6 +87,9 @@ fun AnalyticsScreen(
     val extended by viewModel.extendedAnalytics.collectAsStateWithLifecycle(null)
     // v1.12.0: year switcher for the annual charts
     val selectedYear by viewModel.selectedYear.collectAsStateWithLifecycle()
+    // v1.12.4: all-time piggy balance before Jan 1 of the shown year — the
+    // cumulative line starts from it instead of zero
+    val cumulativeCarry by viewModel.cumulativeCarryKopecks.collectAsStateWithLifecycle(0L)
 
     val formatter = remember { DecimalFormat("#,###") }
     // v1.9.0: localized month names (follows the in-app language)
@@ -159,8 +162,10 @@ fun AnalyticsScreen(
         item {
             AnalyticsCard(title = L10n.s.anaCumulative, icon = Icons.Rounded.TrendingUp, explanation = L10n.s.anaExCum) {
                 // v1.11.6: the piggy line is the NET of SAVINGS_SPEND.
+                // v1.12.4: the line starts from the ALL-TIME balance (everything
+                // saved before Jan 1 of the shown year), not from zero.
                 val cumulative = buildList {
-                    var sum = 0L
+                    var sum = cumulativeCarry
                     monthlyData.sortedBy { it.month }.forEach { row ->
                         sum += row.savingsKopecks - row.savingsSpendKopecks
                         add(CumulativeSavingsPoint(month = row.month, cumulativeKopecks = sum))

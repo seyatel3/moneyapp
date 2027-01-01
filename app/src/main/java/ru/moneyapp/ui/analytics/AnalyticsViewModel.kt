@@ -70,6 +70,20 @@ class AnalyticsViewModel @Inject constructor(
             }
         }
 
+    // v1.12.4: carry-over for the cumulative savings chart — the NET of
+    // SAVINGS/SAVINGS_SPEND over ALL transactions before Jan 1 of the
+    // selected year. The chart still shows the year's 12 months, but January
+    // starts from the accumulated piggy balance instead of zero (user request
+    // 2027-01-02).
+    val cumulativeCarryKopecks: Flow<Long> = _selectedYear.flatMapLatest { year ->
+        flow {
+            val before = transactionRepository.getTotalsBefore(
+                LocalDate.of(year, 1, 1).toEpochDay()
+            )
+            emit(before.savings - before.savingsSpend)
+        }
+    }
+
     // Top 5 expense categories for the year
     val topExpenseCategories: Flow<List<CategoryExpenseBreakdown>> =
         _selectedYear.flatMapLatest { year ->
